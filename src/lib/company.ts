@@ -31,17 +31,19 @@ export interface Company {
   hrEmpUpload: boolean;
   /** Seat cost charged per month per seat (0 = not charged yet: the mechanism runs at 0 and reports do not mention seat cost). */
   seatCostPerMonth: number;
+  /** false = the dashboard leaves out ShareAmt (RealV: every Director is the top of the chain, so ShareAmt is just CoRev - BrokerAmt - CreditNoteAmt). */
+  dashShowShare: boolean;
 }
 
 const COMPANIES: Record<Company["key"], Company> = {
   realv: {
     key: "realv", name: "Realty Vault", legalName: "Realty Vault Pvt. Ltd.", form: "SCD", formLong: "Sale Confirmation Dossier",
-    idPrefix: "RV", idDigits: 4, topCode: "200001", empCompany: "RV", idExample: "RV0001", gstRate: 0.12, gstManual: false, manualMasters: false, freeUnits: false, hrEmpUpload: false, seatCostPerMonth: 0,
+    idPrefix: "RV", idDigits: 4, topCode: "200001", empCompany: "RV", idExample: "RV0001", gstRate: 0.12, gstManual: false, manualMasters: false, freeUnits: false, hrEmpUpload: false, seatCostPerMonth: 0, dashShowShare: false,
     defaultPartners: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002"],
   },
   trpl: {
     key: "trpl", name: "Truevisory Realty", legalName: "Truevisory Realty Pvt. Ltd.", form: "SIF", formLong: "Sales Information Form",
-    idPrefix: "TRPL", idDigits: 4, topCode: "TV0022", empCompany: "Truevisory Realty Pvt Ltd", idExample: "TRPL5200", gstRate: 0, gstManual: true, manualMasters: true, freeUnits: true, hrEmpUpload: true, seatCostPerMonth: 5000,
+    idPrefix: "TRPL", idDigits: 4, topCode: "TV0022", empCompany: "Truevisory Realty Pvt Ltd", idExample: "TRPL5200", gstRate: 0, gstManual: true, manualMasters: true, freeUnits: true, hrEmpUpload: true, seatCostPerMonth: 5000, dashShowShare: true,
     defaultPartners: ["Aman Jain~TV0022"],
   },
 };

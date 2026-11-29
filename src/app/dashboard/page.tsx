@@ -193,7 +193,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Tile label="Bookings (Live + Not Live)" value={fmtNum(p.bookings)} sub={`${p.live} Live · ${p.notLive} Not Live · ${fmtNum(Math.round(p.area))} sq ft`} href={soldWin} colour="#2563eb" delta={d(p.bookings, pp.bookings)} deltaLabel={prevLabel} />
         <Tile label="DirectorRevenue" value={cr(p.revenue)} sub={`${dirRank.length} Director${dirRank.length === 1 ? "" : "s"} contributing`} href={soldWin} colour="#16a34a" delta={d(p.revenue, pp.revenue)} deltaLabel={prevLabel} />
         <Tile label="Avg DirectorRevenue / sq ft" value={rate ? `₹${fmtNum(Math.round(rate))}` : "-"} sub={`on ${fmtNum(Math.round(p.area))} sq ft sold`} colour="#0d9488" delta={rate && prevRate ? d(rate, prevRate) : undefined} deltaLabel={prevLabel} />
-        <Tile label="ShareAmt" value={cr(pl ? pl.share : p.share)} sub={pl ? "after overrides" : "booking level, before overrides"} colour="#f59e0b" delta={pl && prevPl ? d(pl.share, prevPl.share) : d(p.share, pp.share)} deltaLabel={prevLabel} />
+        {COMPANY.dashShowShare && <Tile label="ShareAmt" value={cr(pl ? pl.share : p.share)} sub={pl ? "after overrides" : "booking level, before overrides"} colour="#f59e0b" delta={pl && prevPl ? d(pl.share, prevPl.share) : d(p.share, pp.share)} deltaLabel={prevLabel} />}
         <Tile label="Cancellations" value={fmtNum(p.cancelled)} sub={`${(p.cancelRate * 100).toFixed(0)}% of bookings in the period`} href={linkOk ? `/bookings?status=Cancel&${win}${bkgQ}` : undefined} colour="#ef4444" delta={d(p.cancelled, pp.cancelled)} lowerIsBetter deltaLabel={prevLabel} />
         <Tile label="RA not closed: avg age" value={openRa.length ? `${Math.round(raAge)} days` : "-"} sub={`${openRa.length} sold booking${openRa.length === 1 ? "" : "s"} of the period still open`} href="/dashboard/receivables" colour="#f97316" />
         {proj && <Tile label={`Projection ${year} (YTD)`} value={proj.pct === null ? "-" : `${Math.round(proj.pct * 100)}%`} sub={`${cr(proj.ytdActual)} of ${cr(proj.ytdProjected)} target to date`} href="/reports/projection" colour="#8b5cf6" />}
@@ -224,7 +224,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               rows={plDirs.map((x) => ({ label: x.director.split("~")[0], red: isRed(x.director), values: [x.ff, x.pl] }))}
               hrefOf={(l) => drill("director")(l)}
               note={`F&F = ShareAmt − Paid Exp; P&L = ShareAmt × RA% − Paid Exp. Losses grow to the left, in red.${inactive.size ? " Red name = inactive." : ""}`} />
-          : <ColumnChart title="ShareAmt per quarter" data={p.months.map((m) => ({ label: m.label, v: m.share }))} colour="#f59e0b" note="Booking level, before overrides." />}
+          : !COMPANY.dashShowShare ? null : <ColumnChart title="ShareAmt per quarter" data={p.months.map((m) => ({ label: m.label, v: m.share }))} colour="#f59e0b" note="Booking level, before overrides." />}
         <LineChart title="Cash in vs cash out by month" labels={cm.map((m) => m.label)}
           series={[{ name: "In", colour: "#16a34a", values: cm.map((m) => m.in) }, { name: "Out", colour: "#ef4444", values: cm.map((m) => m.out) }, { name: "Net", colour: "#2563eb", values: cm.map((m) => m.in - m.out), dashed: true }]}
           note={`All Exp receipts and payments${scoped ? " linked to these bookings" : ""}, by pay date (Billing and NOC entries left out). In ${cr(cm.reduce((s, m) => s + m.in, 0))} · Out ${cr(cm.reduce((s, m) => s + m.out, 0))}.`} />
@@ -263,8 +263,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             ))}
           </div>
           <HBarChart wide title={`${BY_LABEL[rk]}s by DirectorRevenue`} hrefOf={drill(rk)} isRed={rk === "director" ? isRed : undefined}
-            rows={rank(sbk, rk, from, to, 12).map((r) => ({ name: r.name, v: r.revenue, extra: `${fmtNum(r.count)} bkgs | ${fmtNum(Math.round(r.area))} sq ft | ShareAmt ${cr(r.share)}` }))}
-            note="Bar = DirectorRevenue; then bookings | area | ShareAmt (booking level, before overrides). Click a bar to look at it." />
+            rows={rank(sbk, rk, from, to, 12).map((r) => ({ name: r.name, v: r.revenue, extra: `${fmtNum(r.count)} bkgs | ${fmtNum(Math.round(r.area))} sq ft${COMPANY.dashShowShare ? ` | ShareAmt ${cr(r.share)}` : ""}` }))}
+            note={`Bar = DirectorRevenue; then bookings | area${COMPANY.dashShowShare ? " | ShareAmt (booking level, before overrides)" : ""}. Click a bar to look at it.`} />
         </div>
       </div>
       <p className="text-xs text-[var(--muted)]">
