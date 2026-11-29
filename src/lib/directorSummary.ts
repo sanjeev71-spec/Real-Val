@@ -4,7 +4,7 @@ import { computeTlSummary, type PnlData } from "./calc/pnl";
 import { isoToSerial, codeOf } from "./calc/excel";
 import { bookingDetail } from "./directorPack";
 import type { BookingRow } from "./calc/booking";
-import { SEAT_CHARGED } from "./company";
+import { FF_LABEL, SEAT_CHARGED, ffOf } from "./company";
 
 export interface SummaryDirector { name: string; active: boolean }
 export interface SummaryInput {
@@ -18,7 +18,7 @@ export interface SummaryInput {
 const NUM = '#,##0;(#,##0);"-"';
 const dmy = (iso: string) => `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}`;
 // Seat Cost gets its own column only once it is charged
-const HEAD = ["Director", "Booking from", "F&F (ShareAmt - Paid Exp)", "P&L (RA - Paid Exp)", "DirectorRevenue + Incentives", "ShareAmt", "ShareAmt x RA%", ...(SEAT_CHARGED ? ["Expense (excl. Seat Cost)", "Seat Cost"] : ["Paid Exp"])];
+const HEAD = ["Director", "Booking from", FF_LABEL, "P&L (RA - Paid Exp)", "DirectorRevenue + Incentives", "ShareAmt", "ShareAmt x RA%", ...(SEAT_CHARGED ? ["Expense (excl. Seat Cost)", "Seat Cost"] : ["Paid Exp"])];
 
 export async function buildDirectorSummary(inp: SummaryInput): Promise<Buffer> {
   const bt = isoToSerial(inp.bkgTo)!, ef = isoToSerial(inp.expFrom)!, et = isoToSerial(inp.expTo)!;
@@ -48,7 +48,7 @@ export async function buildDirectorSummary(inp: SummaryInput): Promise<Buffer> {
     const rev = live.reduce((s, x) => s + x.rev, 0);
     const se = computeTlSummary(inp.pnl, d.name, ef, et);
     const seat = se.total.exp["Seat Cost"] ?? 0, expTotal = se.total.expTotal, expense = expTotal - seat; // Expense shown without Seat Cost; F&F and P&L use both
-    const vals = [share - expTotal, shareRA - expTotal, rev, share, shareRA, ...(SEAT_CHARGED ? [expense, seat] : [expTotal])].map(Math.round);
+    const vals = [ffOf(rev, share, expTotal), shareRA - expTotal, rev, share, shareRA, ...(SEAT_CHARGED ? [expense, seat] : [expTotal])].map(Math.round);
     vals.forEach((v, i) => (tot[i] += v));
     const r = ws.addRow([d.name, new Date(`${from}T00:00:00Z`), ...vals]);
     r.getCell(2).numFmt = "dd-mm-yyyy";

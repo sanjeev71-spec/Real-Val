@@ -5,20 +5,18 @@ import { getDb, schema as s } from "@/lib/db";
 import { loadCore, loadPnlData, pnlDirectors, projectionActuals, projectionRows, toProjRow, todaySerial } from "@/lib/data";
 import { dashContext } from "@/lib/dashPage";
 import { BY_LABEL, inScope, isScoped, isSold, perf, quarterBuckets, rank, stageOf, type By } from "@/lib/calc/dashScope";
-import { computeDirectorSummary, seatCostFor } from "@/lib/calc/pnl";
+import { PNL_HEADS, computeDirectorSummary, headExpense, pnlHeads, seatCostFor } from "@/lib/calc/pnl";
 import { projectionGrid } from "@/lib/calc/projection";
 import { findExceptions } from "@/lib/calc/exceptions";
 import { serialToIso } from "@/lib/calc/excel";
 import { fmtNum } from "@/lib/format";
 import DashFilters from "@/components/DashFilters";
-import { AlertStrip, ColumnChart, Donut, HBarChart, HGroupedChart, LineChart, Tile, change, cr, short } from "@/components/DashCharts";
-import { COMPANY, SEAT_CHARGED } from "@/lib/company";
+import { AlertStrip, ColumnChart, Donut, HBarChart, HGroupedChart, Tile, change, cr, short } from "@/components/DashCharts";
+import { COMPANY, FF_LABEL, SEAT_CHARGED } from "@/lib/company";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const NON_CASH = new Set(["billing", "noc"]); // billed / NOC entries are not money in or out
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser(["master", "admin"]);
@@ -43,6 +41,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   let pl: PlSum | null = null, prevPl: PlSum | null = null;
   let qExp: number[] = []; // paid expenses per quarter (the Director P&L expenses)
   let plDirs: { director: string; ff: number; pl: number }[] = []; // F&F and P&L of each Director over the period
+  let expHeads: { head: string; v: number }[] = []; // paid expenses by head over the period
   if (official) {
     const [data, all] = await Promise.all([loadPnlData(), pnlDirectors()]);
     const list = scope.director ? all.filter((d) => d.toLowerCase() === scope.director.toLowerCase()) : all;
@@ -57,6 +56,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     prevPl = sumFor(pFrom, pTo);
     plDirs = whole.rows.filter((r) => Math.round(r.ff) || Math.round(r.pl)).sort((a, b) => b.pl - a.pl);
     qExp = quarters.map((m) => sumFor(m.from, m.to).exp);
+    const used = new Set(list.flatMap((dn) => pnlHeads(dn, data.exps, from, to)));
+    expHeads = PNL_HEADS.filter((h) => used.has(h)).map((h) => ({ head: h as string, v: list.reduce((s, dn) => s + headExpense(data, h, dn, from, to), 0) }));
   }
   const inactive = new Set(c.directors.filter((d) => !d.active).map((d) => d.name.split("~")[0]));
   const isRed = (name: string) => inactive.has(name.split("~")[0]);
@@ -68,6 +69,18 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const commPaid = isMaster && !official
     ? -exps.reduce((s, e) => (e.head.toLowerCase() === "comm paid" && e.date >= from && e.date <= to && scopedIds.has(e.bkgId.toLowerCase()) ? s + e.signed : s), 0)
     : 0;
+
+  if (!official && isMaster) {
+    const m = new Map<string, number>();
+    for (const e of exps) {
+      const vd = e.valueDate ?? e.date;
+      if (vd < from || vd > to || (e.expType ?? "").toLowerCase() !== "expense" || !scopedIds.has(e.bkgId.toLowerCase())) continue;
+      m.set(e.head, (m.get(e.head) ?? 0) - e.signed);
+    }
+    expHeads = [...m].map(([head, v]) => ({ head, v }));
+  }
+  expHeads = expHeads.filter((x) => Math.abs(x.v) > 0.5).sort((a, b) => b.v - a.v);
+  const expTotal = expHeads.reduce((s, x) => s + x.v, 0);
 
   // ---- average rate and the age of bookings whose RA is not closed yet (the date RA closes is not recorded)
   const rate = p.area ? p.revenue / p.area : 0, prevRate = pp.area ? pp.revenue / pp.area : 0;
@@ -92,25 +105,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     }
   }
 
-  // ---- cash in vs cash out by month (Exp entries; for a Director / Builder / Project only those linked to its bookings)
-  const months: { label: string; from: number; to: number }[] = [];
-  for (let d = new Date(`${serialToIso(from)!.slice(0, 7)}-01T00:00:00Z`); ; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
-    const mf = Math.round((d.getTime() - Date.UTC(1899, 11, 30)) / 86400000);
-    if (mf > to) break;
-    const mt = Math.round((Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - Date.UTC(1899, 11, 30)) / 86400000) - 1;
-    months.push({ label: `${MON[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`, from: mf, to: mt });
-  }
-  const cashIn = months.map(() => 0), cashOut = months.map(() => 0);
-  for (const e of exps) {
-    if (e.date < from || e.date > to || NON_CASH.has(e.mode.trim().toLowerCase())) continue;
-    if (scoped && !scopedIds.has(e.bkgId.toLowerCase())) continue;
-    const i = months.findIndex((m) => e.date >= m.from && e.date <= m.to);
-    if (i < 0) continue;
-    if (e.signed > 0) cashIn[i] += e.signed; else cashOut[i] -= e.signed;
-  }
-  const firstCash = cashIn.findIndex((v, i) => v > 0.5 || cashOut[i] > 0.5);
-  const cm = firstCash < 0 ? [] : months.map((m, i) => ({ ...m, in: cashIn[i], out: cashOut[i] })).slice(firstCash);
-
   // ---- brokers: BrokerAmt on the sold bookings of the period, and what is paid against them (the Exp Head named in COMPANY.brokerHead) up to the end of the period
   const soldP = sbk.filter((b) => isSold(b.status) && b.month >= from && b.month <= to);
   const soldIds = new Set(soldP.map((b) => b.id.toLowerCase()));
@@ -120,6 +114,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const brokerAmt = soldP.reduce((s, b) => s + (b.broker ?? 0), 0);
   const brokerPaid = [...paidBy.values()].reduce((s, v) => s + v, 0);
   const brokerBkgs = soldP.filter((b) => (b.broker ?? 0) > 0.5).length;
+  const raClosed = soldP.filter((b) => stageOf(b.rcra, b.raPct) === "RA Close");
+  const raBrokerAmt = raClosed.reduce((s, b) => s + (b.broker ?? 0), 0);
+  const raBrokerPaid = raClosed.reduce((s, b) => s + (paidBy.get(b.id.toLowerCase()) ?? 0), 0);
+  const raBrokerBkgs = raClosed.filter((b) => (b.broker ?? 0) > 0.5 || (paidBy.get(b.id.toLowerCase()) ?? 0) > 0.5).length;
   const overPaid = soldP.filter((b) => (paidBy.get(b.id.toLowerCase()) ?? 0) > (b.broker ?? 0) + 0.5).length;
 
   // ---- the biggest bookings of the period
@@ -137,8 +135,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const exceptions = findExceptions(core.bk as never, core.exps as never, new Set(emps.map((e) => e.emp)), new Set(heads.map((h) => h.head.toLowerCase()))).reduce((a, g) => a + g.count, 0);
   const noSlab = sbk.filter((b) => isSold(b.status) && b.noSlab).length;
 
-  // ---- rankings: one card, a tab per dimension; a click narrows the dashboard to that Director / Builder / Project
-  const rk: By = (["director", "builder", "project", "branch"] as By[]).includes(q.rk as By) ? (q.rk as By) : "director";
+  // ---- rankings: Director, Builder, Project and Branch one below another; a click narrows the dashboard to that Director / Builder / Project
   const nameMap = new Map(bks.map((b) => [b.director.split("~")[0], b.director]));
   const drill = (by: By) => (name: string) => {
     if (name === "(none)") return undefined;
@@ -160,7 +157,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <h2 className="h2 !mb-0">P&amp;L {official ? "" : "(booking level)"}</h2>
       {pl ? (
         <div className="grid grid-cols-2 gap-2 md:grid-flow-col md:auto-cols-fr">
-          <Tile label="F&F (ShareAmt - Paid Exp)" value={cr(pl.ff)} colour={pl.ff < 0 ? "#ef4444" : "#16a34a"} delta={prevPl ? d(pl.ff, prevPl.ff) : undefined} deltaLabel={prevLabel} />
+          <Tile label={FF_LABEL} value={cr(pl.ff)} colour={pl.ff < 0 ? "#ef4444" : "#16a34a"} delta={prevPl ? d(pl.ff, prevPl.ff) : undefined} deltaLabel={prevLabel} />
           <Tile label="P&L (RA - Paid Exp)" value={cr(pl.pl)} colour={pl.pl < 0 ? "#ef4444" : "#16a34a"} delta={prevPl ? d(pl.pl, prevPl.pl) : undefined} deltaLabel={prevLabel} />
           <Tile label="DirectorRevenue + Incentives" value={cr(pl.revInc)} colour="#2563eb" delta={prevPl ? d(pl.revInc, prevPl.revInc) : undefined} deltaLabel={prevLabel} />
           <Tile label="ShareAmt x RA%" value={cr(pl.shareRA)} colour="#f59e0b" delta={prevPl ? d(pl.shareRA, prevPl.shareRA) : undefined} deltaLabel={prevLabel} />
@@ -208,10 +205,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         {proj && <Tile label={`Projection ${year} (YTD)`} value={proj.pct === null ? "-" : `${Math.round(proj.pct * 100)}%`} sub={`${cr(proj.ytdActual)} of ${cr(proj.ytdProjected)} target to date`} href="/reports/projection" colour="#8b5cf6" />}
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <Tile label="Broker Amt" value={cr(brokerAmt)} sub={`BrokerAmt on ${brokerBkgs} sold booking${brokerBkgs === 1 ? "" : "s"} of the period`} colour="#6366f1" />
         <Tile label="Broker Paid" value={cr(brokerPaid)} sub={`Exp Head "${COMPANY.brokerHead}" against these bookings, up to the end of the period`} colour="#ec4899" />
         <Tile label="Broker Pending" value={cr(brokerAmt - brokerPaid)} sub={overPaid ? `${overPaid} booking${overPaid === 1 ? " is" : "s are"} paid more than its BrokerAmt` : "Broker Amt − Broker Paid"} colour={brokerAmt - brokerPaid < -0.5 || overPaid ? "#ef4444" : "#f59e0b"} />
+        <Tile label="RA Close Broker Pending" value={cr(raBrokerAmt - raBrokerPaid)} sub={`${raBrokerBkgs} RA-closed booking${raBrokerBkgs === 1 ? "" : "s"} with a broker: Amt ${cr(raBrokerAmt)} − Paid ${cr(raBrokerPaid)}`} colour={raBrokerAmt - raBrokerPaid < -0.5 ? "#ef4444" : "#0d9488"} />
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
@@ -238,11 +236,29 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               series={[{ name: "F&F", colour: "#2563eb" }, { name: "P&L", colour: "#f59e0b" }]}
               rows={plDirs.map((x) => ({ label: x.director.split("~")[0], red: isRed(x.director), values: [x.ff, x.pl] }))}
               hrefOf={(l) => drill("director")(l)}
-              note={`F&F = ShareAmt − Paid Exp; P&L = ShareAmt × RA% − Paid Exp. Losses grow to the left, in red.${inactive.size ? " Red name = inactive." : ""}`} />
+              note={`F&F = ${COMPANY.ffFromRevenue ? "DirectorRevenue + Incentives" : "ShareAmt"} − Paid Exp; P&L = ShareAmt × RA% − Paid Exp. Losses grow to the left, in red.${inactive.size ? " Red name = inactive." : ""}`} />
           : !COMPANY.dashShowShare ? null : <ColumnChart title="ShareAmt per quarter" data={p.months.map((m) => ({ label: m.label, v: m.share }))} colour="#f59e0b" note="Booking level, before overrides." />}
-        <LineChart title="Cash in vs cash out by month" labels={cm.map((m) => m.label)}
-          series={[{ name: "In", colour: "#16a34a", values: cm.map((m) => m.in) }, { name: "Out", colour: "#ef4444", values: cm.map((m) => m.out) }, { name: "Net", colour: "#2563eb", values: cm.map((m) => m.in - m.out), dashed: true }]}
-          note={`All Exp receipts and payments${scoped ? " linked to these bookings" : ""}, by pay date (Billing and NOC entries left out). In ${cr(cm.reduce((s, m) => s + m.in, 0))} · Out ${cr(cm.reduce((s, m) => s + m.out, 0))}.`} />
+        <div className="card">
+          <h2 className="h2">Expenses by head</h2>
+          {!expHeads.length ? <p className="text-sm text-[var(--muted)]">{isMaster ? "No expenses in the period." : "Shown to Master only."}</p> : (
+            <table className="w-full text-sm">
+              <tbody>
+                {expHeads.map((x) => (
+                  <tr key={x.head} className="border-t border-[var(--line)] first:border-0">
+                    <td className="py-1 pr-2">{x.head}</td>
+                    <td className="w-[40%] py-1"><div className="h-2 rounded bg-pink-500/80" style={{ width: `${Math.max(2, (Math.abs(x.v) / Math.max(...expHeads.map((y) => Math.abs(y.v)))) * 100)}%` }} /></td>
+                    <td className={`py-1 pl-2 text-right tabular-nums ${x.v < 0 ? "text-red-600" : ""}`}>{fmtNum(Math.round(x.v))}</td>
+                  </tr>
+                ))}
+                <tr className="border-t-2 border-slate-300 font-semibold">
+                  <td className="py-1.5">Total</td><td />
+                  <td className="py-1.5 text-right tabular-nums">{fmtNum(Math.round(expTotal))}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+          <p className="mt-1 text-[11px] text-[var(--muted)]">{official ? `Paid Exp of ${scope.director ? "the Director" : "all Directors"} (the P&L heads), by ValueDate.` : "ExpType Expense linked to these bookings, by ValueDate."}</p>
+        </div>
         <div className="card">
           <h2 className="h2">Top 5 bookings of the period</h2>
           {!top5.length ? <p className="text-sm text-[var(--muted)]">No bookings.</p> : (
@@ -270,16 +286,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           ? <Donut title="Booking status" slices={[{ label: "Live", v: p.live, colour: "#16a34a" }, { label: "Not Live", v: p.notLive, colour: "#f59e0b" }, { label: "Cancelled", v: p.cancelled, colour: "#ef4444" }]} centre={`${p.bookings + p.cancelled}`} note="Bookings of the period by form status." />
           : null}
         <div className={target.length > 0 ? "lg:col-span-2" : "lg:col-span-3"}>
-          <div className="mb-1 flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Ranking by</span>
+          <div className="space-y-3">
             {(Object.keys(BY_LABEL) as By[]).map((by) => (
-              <Link key={by} href={c.href("/dashboard", { rk: by })} scroll={false}
-                className={`rounded-full px-3 py-1 text-xs font-medium ${rk === by ? "bg-[var(--brand)] text-white" : "border border-[var(--line)] hover:bg-slate-50"}`}>{BY_LABEL[by]}</Link>
+              <HBarChart key={by} wide title={`${by === "branch" ? "Branches" : `${BY_LABEL[by]}s`} by DirectorRevenue`} hrefOf={drill(by)} isRed={by === "director" ? isRed : undefined}
+                rows={rank(sbk, by, from, to, 12).map((r) => ({ name: r.name, v: r.revenue, extra: `${fmtNum(r.count)} bkgs | ${fmtNum(Math.round(r.area))} sq ft${COMPANY.dashShowShare ? ` | ShareAmt ${cr(r.share)}` : ""}` }))}
+                note={`Bar = DirectorRevenue; then bookings | area${COMPANY.dashShowShare ? " | ShareAmt (booking level, before overrides)" : ""}.${by === "branch" ? "" : " Click a bar to look at it."}`} />
             ))}
           </div>
-          <HBarChart wide title={`${BY_LABEL[rk]}s by DirectorRevenue`} hrefOf={drill(rk)} isRed={rk === "director" ? isRed : undefined}
-            rows={rank(sbk, rk, from, to, 12).map((r) => ({ name: r.name, v: r.revenue, extra: `${fmtNum(r.count)} bkgs | ${fmtNum(Math.round(r.area))} sq ft${COMPANY.dashShowShare ? ` | ShareAmt ${cr(r.share)}` : ""}` }))}
-            note={`Bar = DirectorRevenue; then bookings | area${COMPANY.dashShowShare ? " | ShareAmt (booking level, before overrides)" : ""}. Click a bar to look at it.`} />
         </div>
       </div>
       <p className="text-xs text-[var(--muted)]">

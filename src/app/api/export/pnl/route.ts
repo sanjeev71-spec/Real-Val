@@ -3,6 +3,7 @@ import { currentUser } from "@/lib/auth";
 import { loadPnlData, pnlDirectors, todayIso } from "@/lib/data";
 import { computeDirectorSummary, computeTlSummary, computeYearSummary } from "@/lib/calc/pnl";
 import { isoToSerial } from "@/lib/calc/excel";
+import { FF_LABEL } from "@/lib/company";
 
 export const dynamic = "force-dynamic";
 
@@ -29,13 +30,13 @@ export async function GET(req: Request) {
 
   if (view === "director") {
     ws.addRow([`Director-wise summary ${fromIso} to ${toIso}`]).font = { bold: true };
-    put(["Director", "F&F (ShareAmt - Paid Exp)", "P&L (RA - Paid Exp)", "DirectorRevenue + Incentives", "ShareAmt", "ShareAmt x RA%", "Paid Exp"], true);
+    put(["Director", FF_LABEL, "P&L (RA - Paid Exp)", "DirectorRevenue + Incentives", "ShareAmt", "ShareAmt x RA%", "Paid Exp"], true);
     for (const r of computeDirectorSummary(data, directors, from, to).filter((x) => x.revInc || x.share || x.exp)) put([r.director, r.ff, r.pl, r.revInc, r.share, r.shareRA, r.exp]);
   } else if (view === "year") {
     const s = computeYearSummary(data, director, from, to);
     ws.addRow([`Calendar-year summary - ${director} (${fromIso} to ${toIso})`]).font = { bold: true };
     put(["", "Total", ...s.years], true);
-    put(["F&F (ShareAmt - Paid Exp)", s.total.ff, ...s.ff], true);
+    put([FF_LABEL, s.total.ff, ...s.ff], true);
     put(["P&L (RA - Paid Exp)", s.total.pl, ...s.pl], true);
     put(["DirectorRevenue + Incentives", s.total.revInc, ...s.revInc]);
     put(["ShareAmt", s.total.share, ...s.share]);
@@ -46,7 +47,7 @@ export async function GET(req: Request) {
     const s = computeTlSummary(data, director, from, to);
     ws.addRow([`TL-wise summary - ${director} (${fromIso} to ${toIso})`]).font = { bold: true };
     put(["", "Total", ...s.cols.map((c) => c.name)], true);
-    put(["F&F (ShareAmt - Paid Exp)", s.total.ff, ...s.ff], true);
+    put([FF_LABEL, s.total.ff, ...s.ff], true);
     put(["P&L (RA - Paid Exp)", s.total.pl, ...s.pl], true);
     put(["DirectorRevenue + Incentives", s.total.revInc, ...s.revInc]);
     put(["ShareAmt", s.total.share, ...s.share]);

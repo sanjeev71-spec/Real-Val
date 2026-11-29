@@ -4,7 +4,7 @@ import { loadPnlData, pnlDirectorInfo, pnlDirectors, todayIso } from "@/lib/data
 import { computeDirectorSummary, computeTlSummary, computeYearSummary } from "@/lib/calc/pnl";
 import { isoToSerial } from "@/lib/calc/excel";
 import { fmtNum } from "@/lib/format";
-import { COMPANY, SEAT_CHARGED } from "@/lib/company";
+import { COMPANY, FF_LABEL, SEAT_CHARGED } from "@/lib/company";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -42,7 +42,7 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
       </div>
       <p className="text-sm text-[var(--muted)]">
         Live and Not Live bookings in the period. <b>ShareAmt</b> = revenue share earned; <b>ShareAmt × RA%</b> = the part earned on recovered revenue.
-        <b> F&amp;F</b> = ShareAmt − paid expenses; <b>P&amp;L</b> = ShareAmt × RA% − paid expenses.{SEAT_CHARGED && " Seat cost is charged day by day to the Director."}
+        <b> F&amp;F</b> = {COMPANY.ffFromRevenue ? "DirectorRevenue + Incentives" : "ShareAmt"} − paid expenses; <b>P&amp;L</b> = ShareAmt × RA% − paid expenses.{SEAT_CHARGED && " Seat cost is charged day by day to the Director."}
       </p>
 
       <form className="card flex flex-wrap items-end gap-3" method="get">
@@ -97,7 +97,7 @@ function TlView({ s, director }: { s: ReturnType<typeof computeTlSummary>; direc
             <tr><th></th><th className="text-right">Total</th>{s.cols.map((c) => <th key={c.code} className="text-right" title={c.name}>{short(c.name)}</th>)}</tr>
           </thead>
           <tbody>
-            <Row label="F&F (ShareAmt − Paid Exp)" vals={s.ff} total={s.total.ff} bold border />
+            <Row label={FF_LABEL} vals={s.ff} total={s.total.ff} bold border />
             <Row label="P&L (RA − Paid Exp)" vals={s.pl} total={s.total.pl} bold border />
             <Row label="DirectorRevenue + Incentives" vals={s.revInc} total={s.total.revInc} />
             <Row label="ShareAmt" vals={s.share} total={s.total.share} />
@@ -118,7 +118,7 @@ function YearView({ s, director }: { s: ReturnType<typeof computeYearSummary>; d
       <table className="table">
         <thead><tr><th></th><th className="text-right">Total</th>{s.years.map((y) => <th key={y} className="text-right">{y}</th>)}</tr></thead>
         <tbody>
-          <Row label="F&F (ShareAmt − Paid Exp)" vals={s.ff} total={s.total.ff} bold border />
+          <Row label={FF_LABEL} vals={s.ff} total={s.total.ff} bold border />
           <Row label="P&L (RA − Paid Exp)" vals={s.pl} total={s.total.pl} bold border />
           <Row label="DirectorRevenue + Incentives" vals={s.revInc} total={s.total.revInc} />
           <Row label="ShareAmt" vals={s.share} total={s.total.share} />
@@ -138,7 +138,7 @@ function DirectorView({ rows, inactive }: { rows: ReturnType<typeof computeDirec
       <h2 className="h2">Director-wise summary — all Directors</h2>
       <table className="table">
         <thead>
-          <tr><th>Director</th><th className="text-right">F&amp;F (ShareAmt − Paid Exp)</th><th className="text-right">P&amp;L (RA − Paid Exp)</th><th className="text-right">DirectorRevenue + Incentives</th><th className="text-right">ShareAmt</th><th className="text-right">ShareAmt × RA%</th><th className="text-right">Paid Exp</th></tr>
+          <tr><th>Director</th><th className="text-right">{FF_LABEL}</th><th className="text-right">P&amp;L (RA − Paid Exp)</th><th className="text-right">DirectorRevenue + Incentives</th><th className="text-right">ShareAmt</th><th className="text-right">ShareAmt × RA%</th><th className="text-right">Paid Exp</th></tr>
         </thead>
         <tbody>
           <tr className="border-b-2 border-slate-700 bg-slate-50 font-bold">

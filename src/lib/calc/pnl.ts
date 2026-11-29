@@ -4,10 +4,10 @@
 //   3. Director-wise summary: every Director side by side
 // "ShareAmt" is the revenue share a person earns from bookings; "ShareAmt x RA%" is the same after the RA% (what has been earned
 // so far on recovered revenue). Paid expenses are charged to the Director of the person who incurred them, split between the
-// L0 / L1 employees of each Exp row. F&F = ShareAmt - Paid Exp; P&L = ShareAmt x RA% - Paid Exp.
+// L0 / L1 employees of each Exp row. F&F = ShareAmt (RealV: DirectorRevenue + Incentives) - Paid Exp; P&L = ShareAmt x RA% - Paid Exp.
 import { codeOf } from "./excel";
 import { SEAT_COST_PER_MONTH, SEAT_DAY_BASIS } from "./emp";
-import { SEAT_CHARGED } from "../company";
+import { SEAT_CHARGED, ffOf } from "../company";
 
 export const PNL_HEADS = [
   "Comm Paid", "Salary Paid", "Incentive", "F&F", "Seat Cost", "Travel", "Misc Income", "Car", "Advtg", "Drawings", "Rent",
@@ -174,14 +174,14 @@ export function computeTlSummary(data: PnlData, target: string, from: number, to
     });
   }
   const expTotal = cols.map((_, i) => heads.reduce((s, h) => s + exp[h][i], 0));
-  const ff = cols.map((_, i) => share[i] - expTotal[i]);
+  const ff = cols.map((_, i) => ffOf(revInc[i], share[i], expTotal[i]));
   const pl = cols.map((_, i) => shareRA[i] - expTotal[i]);
   const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
   const tExp: Record<string, number> = {};
   for (const h of heads) tExp[h] = sum(exp[h]);
   const total = {
     revInc: sum(revInc), share: sum(share), shareRA: sum(shareRA), exp: tExp, expTotal: sum(expTotal),
-    ff: sum(share) - sum(expTotal), pl: sum(shareRA) - sum(expTotal),
+    ff: ffOf(sum(revInc), sum(share), sum(expTotal)), pl: sum(shareRA) - sum(expTotal),
   };
   return { heads, cols, revInc, share, shareRA, exp, expTotal, ff, pl, total };
 }
@@ -232,14 +232,14 @@ export function computeYearSummary(data: PnlData, target: string, from: number, 
     for (const h of heads) exp[h].push(expenseOf(data.exps, h, target, f, e) + (h === "Seat Cost" ? seatCostFor(target, data.seats, f, e) : 0));
   }
   const expTotal = years.map((_, i) => heads.reduce((s, h) => s + exp[h][i], 0));
-  const ff = years.map((_, i) => share[i] - expTotal[i]);
+  const ff = years.map((_, i) => ffOf(revInc[i], share[i], expTotal[i]));
   const pl = years.map((_, i) => shareRA[i] - expTotal[i]);
   const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
   const tExp: Record<string, number> = {};
   for (const h of heads) tExp[h] = sum(exp[h]);
   return {
     heads, years, revInc, share, shareRA, exp, expTotal, ff, pl,
-    total: { revInc: sum(revInc), share: sum(share), shareRA: sum(shareRA), exp: tExp, expTotal: sum(expTotal), ff: sum(share) - sum(expTotal), pl: sum(shareRA) - sum(expTotal) },
+    total: { revInc: sum(revInc), share: sum(share), shareRA: sum(shareRA), exp: tExp, expTotal: sum(expTotal), ff: ffOf(sum(revInc), sum(share), sum(expTotal)), pl: sum(shareRA) - sum(expTotal) },
   };
 }
 
@@ -270,7 +270,7 @@ export function computeDirectorSummary(data: PnlData, directors: string[], from:
     const heads = pnlHeads(d, data.exps, from, to);
     let exp = 0;
     for (const h of heads) exp += expenseOf(data.exps, h, d, from, to) + (h === "Seat Cost" ? seatCostFor(d, data.seats, from, to) : 0);
-    return { director: d, revInc, share, shareRA, exp, ff: share - exp, pl: shareRA - exp };
+    return { director: d, revInc, share, shareRA, exp, ff: ffOf(revInc, share, exp), pl: shareRA - exp };
   });
 }
 

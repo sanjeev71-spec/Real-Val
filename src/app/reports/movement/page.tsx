@@ -5,7 +5,7 @@ import { allEvents, eventGroups, syncBookingEventsQuietly } from "@/lib/bookingE
 import { PNL_HEADS, headExpense, pnlHeads } from "@/lib/calc/pnl";
 import { codeOf, isoToSerial, num } from "@/lib/calc/excel";
 import { fmtNum } from "@/lib/format";
-import { SEAT_CHARGED } from "@/lib/company";
+import { FF_LABEL, SEAT_CHARGED, ffOf } from "@/lib/company";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -70,7 +70,7 @@ export default async function MovementPage({ searchParams }: { searchParams: Pro
   const heads = PNL_HEADS.filter((h) => directors.some((d) => pnlHeads(d, data.exps, winF, winT).includes(h)));
   const headRows = heads.map((h) => ({ head: h, v: months.map((m) => directors.reduce((s, d) => s + headExpense(data, h, d, m.f, m.t), 0)) }));
   const paid = months.map((_, i) => headRows.reduce((s, r) => s + r.v[i], 0));
-  const ff = months.map((_, i) => row.share[i] - paid[i]), pl = months.map((_, i) => row.shareRA[i] - paid[i]);
+  const ff = months.map((_, i) => ffOf(row.net[i], row.share[i], paid[i])), pl = months.map((_, i) => row.shareRA[i] - paid[i]);
 
   // ---- manpower (Emp history rows under the Director)
   const head = zero(), joined = zero(), left = zero(), mm = zero();
@@ -133,7 +133,7 @@ export default async function MovementPage({ searchParams }: { searchParams: Pro
         <table className="table">
           <thead><tr><th></th><th className="text-right">Total</th>{months.map((m) => <th key={m.label} className="text-right">{m.label}</th>)}</tr></thead>
           <tbody>
-            <Line label="F&F (ShareAmt − Paid Exp)" v={ff} bold />
+            <Line label={FF_LABEL} v={ff} bold />
             <Line label="P&L (ShareAmt × RA% − Paid Exp)" v={pl} bold />
             <Head label="Bookings" />
             <Line label="New bookings (count)" v={row.booked} fmt={count} />

@@ -6,7 +6,7 @@ import { CALC_COLOUR, EXP_FILL_COLS, FILL_COLOUR } from "./expLayout";
 import { codeOf, isoToSerial, num } from "./calc/excel";
 import type { BookingRow } from "./calc/booking";
 import type { employeesWithCalc } from "./data";
-import { SEAT_CHARGED } from "./company";
+import { FF_LABEL, SEAT_CHARGED, ffOf } from "./company";
 
 type ExpRowAny = Record<string, unknown>;
 type EmpRows = Awaited<ReturnType<typeof employeesWithCalc>>;
@@ -106,7 +106,7 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
   const heads = se.heads;
   const exp: Record<string, number[]> = Object.fromEntries(heads.map((h) => [h, at(se, se.exp[h])]));
   const expTotal = codes.map((_, i) => heads.reduce((s, h) => s + exp[h][i], 0));
-  const ff = codes.map((_, i) => share[i] - expTotal[i]);
+  const ff = codes.map((_, i) => ffOf(revInc[i], share[i], expTotal[i]));
   const pl = codes.map((_, i) => shareRA[i] - expTotal[i]);
 
   // year-wise: bookings by the calendar year of BkgMonth (ties to Bkg Data), expenses and seat cost by the part of the exp period in that year
@@ -119,11 +119,11 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
     const eh: Record<string, number> = Object.fromEntries(heads.map((h) => [h, sy?.total.exp[h] ?? 0]));
     const expT = sy ? sy.total.expTotal : 0;
     const sh = dy.reduce((s, d) => s + d.share + d.ovShare, 0), sr = dy.reduce((s, d) => s + d.shareRA + d.ovRA, 0);
-    return { revInc: dy.reduce((s, d) => s + d.rev, 0), share: sh, shareRA: sr, expTotal: expT, ff: sh - expT, pl: sr - expT, eh };
+    return { revInc: dy.reduce((s, d) => s + d.rev, 0), share: sh, shareRA: sr, expTotal: expT, ff: ffOf(dy.reduce((s, d) => s + d.rev, 0), sh, expT), pl: sr - expT, eh };
   });
 
   const lines: { label: string; vals: number[]; ys: number[]; bold: boolean }[] = [
-    { label: "F&F (ShareAmt - Paid Exp)", vals: ff, ys: yr.map((x) => x.ff), bold: true },
+    { label: FF_LABEL, vals: ff, ys: yr.map((x) => x.ff), bold: true },
     { label: "P&L (RA - Paid Exp)", vals: pl, ys: yr.map((x) => x.pl), bold: true },
     { label: "DirectorRevenue + Incentives", vals: revInc, ys: yr.map((x) => x.revInc), bold: false },
     { label: "ShareAmt", vals: share, ys: yr.map((x) => x.share), bold: false },
