@@ -8,8 +8,12 @@ export interface DBk {
   pendDue: number; futDue: number; billOS: number;
   share: number; shareRA: number; // ShareAmt of the booking's Director level (the chain up to the Director), before overrides
   client?: string; unit?: string; noSlab?: boolean; // for the Top bookings table and the "no DSlab" alert
+  broker?: number; // BrokerAmt, for the Broker tiles
 }
-export interface DExp { date: number; head: string; mode: string; signed: number; bkgId: string }
+export interface DExp {
+  date: number; head: string; mode: string; signed: number; bkgId: string;
+  valueDate?: number; expType?: string; director?: string; emp?: string; narration?: string; rp?: string; // for the Company dashboard
+}
 export interface Scope { director: string; builder: string; project: string }
 export type By = "director" | "builder" | "project" | "branch";
 export const BY_LABEL: Record<By, string> = { director: "Director", builder: "Builder", project: "Project", branch: "Branch" };

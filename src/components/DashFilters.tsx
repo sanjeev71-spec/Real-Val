@@ -5,6 +5,8 @@ import { useState } from "react";
 interface Props {
   from: string; to: string; director: string; builder: string; project: string;
   directors: { name: string; active: boolean }[]; builders: string[]; projects: { name: string; builder: string }[];
+  /** true = only the period (the Company dashboard) */
+  periodOnly?: boolean;
 }
 
 /** Period and Director / Builder / Project pickers; changing any of them reloads the dashboard at once. */
@@ -28,6 +30,7 @@ export default function DashFilters(p: Props) {
     <div className="flex flex-wrap items-end gap-2">
       <div><label className="label" htmlFor="from">From</label><input id="from" type="date" className="input" value={v.from} onChange={(e) => go({ ...v, from: e.target.value })} /></div>
       <div><label className="label" htmlFor="to">To</label><input id="to" type="date" className="input" value={v.to} onChange={(e) => go({ ...v, to: e.target.value })} /></div>
+      {!p.periodOnly && <>
       <div>
         <label className="label" htmlFor="dir">Director</label>
         <select id="dir" className={sel} value={v.director} onChange={(e) => go({ ...v, director: e.target.value })}>
@@ -49,7 +52,8 @@ export default function DashFilters(p: Props) {
           {projects.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
         </select>
       </div>
-      {(v.director || v.builder || v.project) && <button type="button" className="btn" onClick={() => go({ ...v, director: "", builder: "", project: "" })}>Clear</button>}
+      </>}
+      {!p.periodOnly && (v.director || v.builder || v.project) && <button type="button" className="btn" onClick={() => go({ ...v, director: "", builder: "", project: "" })}>Clear</button>}
     </div>
   );
 }

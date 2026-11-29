@@ -10,7 +10,6 @@ import { projectionGrid } from "@/lib/calc/projection";
 import { findExceptions } from "@/lib/calc/exceptions";
 import { serialToIso } from "@/lib/calc/excel";
 import { fmtNum } from "@/lib/format";
-import DashTabs from "@/components/DashTabs";
 import DashFilters from "@/components/DashFilters";
 import { AlertStrip, ColumnChart, Donut, HBarChart, HGroupedChart, LineChart, Tile, change, cr, short } from "@/components/DashCharts";
 import { COMPANY, SEAT_CHARGED } from "@/lib/company";
@@ -112,6 +111,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const firstCash = cashIn.findIndex((v, i) => v > 0.5 || cashOut[i] > 0.5);
   const cm = firstCash < 0 ? [] : months.map((m, i) => ({ ...m, in: cashIn[i], out: cashOut[i] })).slice(firstCash);
 
+  // ---- brokers: BrokerAmt on the sold bookings of the period, and what is paid against them (the Exp Head named in COMPANY.brokerHead) up to the end of the period
+  const soldP = sbk.filter((b) => isSold(b.status) && b.month >= from && b.month <= to);
+  const soldIds = new Set(soldP.map((b) => b.id.toLowerCase()));
+  const bHead = COMPANY.brokerHead.toLowerCase();
+  const paidBy = new Map<string, number>();
+  for (const e of exps) if (e.head.trim().toLowerCase() === bHead && e.date <= to && soldIds.has(e.bkgId.toLowerCase())) paidBy.set(e.bkgId.toLowerCase(), (paidBy.get(e.bkgId.toLowerCase()) ?? 0) - e.signed);
+  const brokerAmt = soldP.reduce((s, b) => s + (b.broker ?? 0), 0);
+  const brokerPaid = [...paidBy.values()].reduce((s, v) => s + v, 0);
+  const brokerBkgs = soldP.filter((b) => (b.broker ?? 0) > 0.5).length;
+  const overPaid = soldP.filter((b) => (paidBy.get(b.id.toLowerCase()) ?? 0) > (b.broker ?? 0) + 0.5).length;
+
   // ---- the biggest bookings of the period
   const top5 = sbk.filter((b) => isSold(b.status) && b.month >= from && b.month <= to).sort((a, b) => b.rev - a.rev).slice(0, 5);
 
@@ -172,8 +182,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <div className="space-y-3">
       <div className="flex flex-wrap items-start gap-3">
         <div>
-          <h1 className="h1">Dashboard</h1>
-          <DashTabs active="perf" href={c.href} />
+          <h1 className="h1">Performance &amp; P&amp;L Dashboard</h1>
         </div>
         <div className="ml-auto"><DashFilters from={fromIso} to={toIso} director={scope.director} builder={scope.builder} project={scope.project} directors={c.directors} builders={c.builders} projects={c.projects} /></div>
       </div>
@@ -197,6 +206,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Tile label="Cancellations" value={fmtNum(p.cancelled)} sub={`${(p.cancelRate * 100).toFixed(0)}% of bookings in the period`} href={linkOk ? `/bookings?status=Cancel&${win}${bkgQ}` : undefined} colour="#ef4444" delta={d(p.cancelled, pp.cancelled)} lowerIsBetter deltaLabel={prevLabel} />
         <Tile label="RA not closed: avg age" value={openRa.length ? `${Math.round(raAge)} days` : "-"} sub={`${openRa.length} sold booking${openRa.length === 1 ? "" : "s"} of the period still open`} href="/dashboard/receivables" colour="#f97316" />
         {proj && <Tile label={`Projection ${year} (YTD)`} value={proj.pct === null ? "-" : `${Math.round(proj.pct * 100)}%`} sub={`${cr(proj.ytdActual)} of ${cr(proj.ytdProjected)} target to date`} href="/reports/projection" colour="#8b5cf6" />}
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <Tile label="Broker Amt" value={cr(brokerAmt)} sub={`BrokerAmt on ${brokerBkgs} sold booking${brokerBkgs === 1 ? "" : "s"} of the period`} colour="#6366f1" />
+        <Tile label="Broker Paid" value={cr(brokerPaid)} sub={`Exp Head "${COMPANY.brokerHead}" against these bookings, up to the end of the period`} colour="#ec4899" />
+        <Tile label="Broker Pending" value={cr(brokerAmt - brokerPaid)} sub={overPaid ? `${overPaid} booking${overPaid === 1 ? " is" : "s are"} paid more than its BrokerAmt` : "Broker Amt − Broker Paid"} colour={brokerAmt - brokerPaid < -0.5 || overPaid ? "#ef4444" : "#f59e0b"} />
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">

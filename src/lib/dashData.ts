@@ -28,9 +28,10 @@ export const dashRows = () =>
       rcra: str(r["RC/RA"]), raPct: num(r["RA%"] as number), coRev: num(r.CoRev as number), coRevRA: num(r.CoRevRA as number),
       pendDue: num(r.PendDue as number), futDue: num(r.FutDue as number), billOS: num(r.BillOS as number),
       share: shareToDirector(r, "Share"), shareRA: shareToDirector(r, "SharexRA"),
-      client: str(r.Client), unit: str(r.UnitNo), noSlab: str(r.DSlab).trim() === "",
+      client: str(r.Client), unit: str(r.UnitNo), noSlab: str(r.DSlab).trim() === "", broker: num(r.BrokerAmt as number),
     }));
-    const ex: DExp[] = exps.map((r) => ({ date: isoToSerial(r.PayDate as string) ?? 0, head: str(r.Head), mode: str(r.Mode), signed: num(r.SignedGross as number), bkgId: str(r.BkgID) }));
+    const ex: DExp[] = exps.map((r) => ({ date: isoToSerial(r.PayDate as string) ?? 0, head: str(r.Head), mode: str(r.Mode), signed: num(r.SignedGross as number), bkgId: str(r.BkgID),
+      valueDate: isoToSerial(r.ValueDate as string) ?? 0, expType: str(r.ExpType), director: str(r.Director), emp: str(r.Emp), narration: str(r.Narration), rp: str(r["R/P"]) }));
     return { bks, exps: ex };
   });
 

@@ -19,9 +19,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const masterOrAdmin = role === "master" || role === "admin";
   const item = (href: string, label: string, show: boolean): NavItem[] => (show ? [{ href, label }] : []);
 
-  const direct: NavItem[] = user ? [...item("/", "Home", true), ...item("/dashboard", "Dashboard", masterOrAdmin), ...item("/dashboard/receivables", "Receivables", masterOrAdmin)] : [];
+  const direct: NavItem[] = user ? [...item("/", "Home", true), ] : [];
   const groups: NavGroup[] = user
     ? [
+        { label: "Dashboard", items: [...item("/dashboard", "Performance & P&L", masterOrAdmin), ...item("/dashboard/receivables", "Receivables & Collections", masterOrAdmin), ...item("/dashboard/company", "Company performance & P&L", !!COMPANY.companyDash && role === "master")] },
         { label: "Sales", items: [...item("/scd/new", `New ${COMPANY.form}`, role !== "hr"), ...item("/submissions", `${COMPANY.form} Approval`, role !== "hr"), ...item("/bookings", "Bkg", role !== "hr"), ...item("/bulk", "Upload Bkg", masterOrAdmin), ...item("/reports/demand", "Demand", role !== "hr")] },
         { label: "Accounts", items: [...item("/exp", "Exp", masterOrAdmin), ...item("/bulk/exp", "Upload Exp", masterOrAdmin), ...item("/bulk/all", `${COMPANY.key === "trpl" ? "TRPL" : "RealV"} Data file (Bkg + Exp + Emp)`, role === "master"), ...item("/changes", "Exp/Emp/Bkg approvals", role !== "sales"), ...item("/reports/pnl", "P&L", role === "master"), ...item("/reports/movement", "Monthly movement", role === "master"), ...item("/reports/director-pack", "Director P&L packs", role === "master"), ...item("/reports/projection", "Projection", masterOrAdmin), ...item("/reports/exceptions", "Data exceptions", masterOrAdmin)] },
         { label: "People", items: [...item("/emp", "Emp", role === "hr" || role === "master"), ...item("/bulk/emp", "Upload Emp", canUploadEmp(role)), ...item("/reports/org", "Org chart", role !== "sales")] },

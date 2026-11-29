@@ -33,17 +33,25 @@ export interface Company {
   seatCostPerMonth: number;
   /** false = the dashboard leaves out ShareAmt (RealV: every Director is the top of the chain, so ShareAmt is just CoRev - BrokerAmt - CreditNoteAmt). */
   dashShowShare: boolean;
+  /** Exp Head of payments to outside brokers (Broker Paid on the dashboards). */
+  brokerHead: string;
+  /**
+   * Company dashboard: the Director code whose expenses are the company's own, and the people (Name~Code) whose salary
+   * goes to the Top management P&L instead. null = no Company dashboard.
+   */
+  companyDash: { director: string; top: string[] } | null;
 }
 
 const COMPANIES: Record<Company["key"], Company> = {
   realv: {
     key: "realv", name: "Realty Vault", legalName: "Realty Vault Pvt. Ltd.", form: "SCD", formLong: "Sale Confirmation Dossier",
-    idPrefix: "RV", idDigits: 4, topCode: "200001", empCompany: "RV", idExample: "RV0001", gstRate: 0.12, gstManual: false, manualMasters: false, freeUnits: false, hrEmpUpload: false, seatCostPerMonth: 0, dashShowShare: false,
+    idPrefix: "RV", idDigits: 4, topCode: "200001", empCompany: "RV", idExample: "RV0001", gstRate: 0.12, gstManual: false, manualMasters: false, freeUnits: false, hrEmpUpload: false, seatCostPerMonth: 0, dashShowShare: false, brokerHead: "Outside Broker",
+    companyDash: { director: "200001", top: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002", "Simran Rastogi~100051"] },
     defaultPartners: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002"],
   },
   trpl: {
     key: "trpl", name: "Truevisory Realty", legalName: "Truevisory Realty Pvt. Ltd.", form: "SIF", formLong: "Sales Information Form",
-    idPrefix: "TRPL", idDigits: 4, topCode: "TV0022", empCompany: "Truevisory Realty Pvt Ltd", idExample: "TRPL5200", gstRate: 0, gstManual: true, manualMasters: true, freeUnits: true, hrEmpUpload: true, seatCostPerMonth: 5000, dashShowShare: true,
+    idPrefix: "TRPL", idDigits: 4, topCode: "TV0022", empCompany: "Truevisory Realty Pvt Ltd", idExample: "TRPL5200", gstRate: 0, gstManual: true, manualMasters: true, freeUnits: true, hrEmpUpload: true, seatCostPerMonth: 5000, dashShowShare: true, brokerHead: "Outside Broker", companyDash: null,
     defaultPartners: ["Aman Jain~TV0022"],
   },
 };

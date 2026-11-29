@@ -36,7 +36,7 @@ export function NavBar({ direct, groups }: { direct: NavItem[]; groups: NavGroup
             {open === g.label && (
               <div className="absolute left-0 top-full z-50 mt-1 min-w-[12rem] overflow-hidden rounded-lg border border-[var(--line)] bg-white py-1 shadow-lg">
                 {g.items.map((i) => (
-                  <Link key={i.href} href={i.href} className={`block px-3.5 py-2 text-[13px] ${isActive(i.href) ? "bg-slate-100 font-semibold text-[var(--brand)]" : "text-slate-700 hover:bg-slate-50"}`}>{i.label}</Link>
+                  <Link key={i.href} href={i.href} className={`block px-3.5 py-2 text-[13px] ${isActive(i.href) && !g.items.some((o) => o.href.length > i.href.length && isActive(o.href)) ? "bg-slate-100 font-semibold text-[var(--brand)]" : "text-slate-700 hover:bg-slate-50"}`}>{i.label}</Link>
                 ))}
               </div>
             )}

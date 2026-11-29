@@ -4,7 +4,6 @@ import { dashContext } from "@/lib/dashPage";
 import { dashDemand } from "@/lib/dashData";
 import { BY_LABEL, STAGES, inScope, keyOf, quarterBuckets, rankReceiv, receiv, type By, type Stage } from "@/lib/calc/dashScope";
 import { fmtNum } from "@/lib/format";
-import DashTabs from "@/components/DashTabs";
 import DashFilters from "@/components/DashFilters";
 import { ColumnChart, Donut, GroupedChart, HBarChart, Tile, cr } from "@/components/DashCharts";
 
@@ -60,8 +59,7 @@ export default async function ReceivablesDashboard({ searchParams }: { searchPar
     <div className="space-y-4">
       <div className="flex flex-wrap items-start gap-3">
         <div>
-          <h1 className="h1">Dashboard</h1>
-          <DashTabs active="rec" href={c.href} />
+          <h1 className="h1">Receivables &amp; Collections Dashboard</h1>
         </div>
         <div className="ml-auto"><DashFilters from={fromIso} to={toIso} director={scope.director} builder={scope.builder} project={scope.project} directors={c.directors} builders={c.builders} projects={c.projects} /></div>
       </div>
