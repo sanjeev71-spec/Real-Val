@@ -13,14 +13,20 @@ describe("Bkg download heading colours", () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf);
     const hdr = wb.getWorksheet("Bkg")!.getRow(1);
+    const names = (hdr.values as unknown[]).slice(1).map(String);
+    // every column once (in the download order), each in the right colour
+    expect([...names].sort()).toEqual([...BKG_COLUMNS].sort());
     const wrong: string[] = [];
-    BKG_COLUMNS.forEach((c, i) => {
-      const cell = hdr.getCell(i + 1);
+    BKG_COLUMNS.forEach((c) => {
+      const cell = hdr.getCell(names.indexOf(c) + 1);
       const fill = (cell.fill as ExcelJS.FillPattern | undefined)?.fgColor?.argb;
       const want = BKG_INPUT_KEYS.includes(c) ? FILL_COLOUR : CALC_COLOUR;
-      if (cell.value !== c || fill !== want) wrong.push(`${c}: ${fill}`);
+      if (fill !== want) wrong.push(`${c}: ${fill}`);
     });
     expect(wrong).toEqual([]);
+    // download order: Project and Builder just before Client, SourceOfLead and PropertyType just before RC/RA
+    expect(names.slice(names.indexOf("Client") - 2, names.indexOf("Client") + 1)).toEqual(["Project", "Builder", "Client"]);
+    expect(names.slice(names.indexOf("RC/RA") - 2, names.indexOf("RC/RA") + 1)).toEqual(["SourceOfLead", "PropertyType", "RC/RA"]);
     expect(BKG_INPUT_KEYS.length).toBeGreaterThan(40);
     expect(BKG_COLUMNS.length - BKG_INPUT_KEYS.length).toBeGreaterThan(40);
     expect(wb.getWorksheet("Legend")).toBeTruthy();
