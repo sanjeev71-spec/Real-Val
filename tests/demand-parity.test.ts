@@ -19,7 +19,7 @@ const MAP: [string, string][] = [
   ["TotalCostAmt", "TotalCostAmt"], ["GST", "GST"], ["Effective TotalCostAmt", "EffTotalCostAmt"], ["Effective TCWithGST", "EffTCWithGST"],
   ["ChqAmt Recd", "ChqAmt"], ["1st Demand Due Date", "FirstDueDate"], ["1st Demand Amt (40%)", "FirstDemandAmt"],
   ["Net Recd (excl GST)", "NetRecdExGST"], ["1st AgreementRevised Offset", "FirstAROffset"], ["1st Net Demand", "FirstNetDemand"],
-  ["1st Net Demand Including GST", "FirstNetDemandGST"], ["BBA Status", "BBAStatus"], ["SPD", "SPD"],
+  ["1st Net Demand Including GST", "FirstNetDemandGST"], ["BBA Status", "BBAStatus"], ["SPD", "ExpectedSPD"], // the sheet's SPD = Area x AgreementRevisedPSF (the report's "SPD due")
   ["2nd Demand Amt (30%)", "SecondDemandAmt"], ["2nd AgreementRevised Offset", "SecondAROffset"], ["2nd Net Demand", "SecondNetDemand"],
   ["3rd Demand Amt (30%)", "ThirdDemandAmt"], ["3rd Net Demand", "ThirdNetDemand"], ["Total Net Demand Outstanding", "TotalOutstanding"],
 ];

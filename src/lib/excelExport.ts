@@ -1,6 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
-import { BKG_COLUMNS, BKG_INPUT_KEYS, DATE_KEYS, colName } from "@/lib/fields";
+import { BKG_COLUMNS, BKG_DOWNLOAD_ORDER, BKG_INPUT_KEYS, DATE_KEYS, colName } from "@/lib/fields";
 import { CALC_CELL_COLOUR, CALC_COLOUR, EXP_DOWNLOAD_COLUMNS, EXP_GROUP_COL, EXP_REMARK_COL, FILL_COLOUR, REMARK_COLOUR, colNote, kindOfCol } from "@/lib/expLayout";
 import { sortBkgByDate } from "@/lib/bkgFilter";
 import type { employeesWithCalc } from "@/lib/data";
@@ -21,9 +21,7 @@ export async function bkgWorkbook(rowsAny: Row[], into?: ExcelJS.Workbook, event
   const EXTRA = ["CancelDate", "RACloseDate"];
   // download order (every Bkg download): Project and Builder before Client, SourceOfLead and PropertyType before RC/RA, and in the
   // Data file the event dates after FormStatus (the upload reads columns by their heading, so the order does not matter there)
-  const MOVED = new Set(["SourceOfLead", "PropertyType", "Project", "Builder"]);
-  const cols = BKG_COLUMNS.filter((c) => !MOVED.has(c)).flatMap((c) =>
-    c === "FormStatus" ? [c, ...(eventDates ? EXTRA : [])] : c === "Client" ? ["Project", "Builder", c] : c === "RC/RA" ? ["SourceOfLead", "PropertyType", c] : [c]);
+  const cols = BKG_DOWNLOAD_ORDER.flatMap((c) => (c === "FormStatus" ? [c, ...(eventDates ? EXTRA : [])] : [c]));
   const isDate = (c: string) => DATE_KEYS.has(c) || EXTRA.includes(c);
   ws.columns = cols.map((c) => ({ header: EXTRA.includes(c) ? c : colName(c), key: c, width: Math.max(10, c.length + 2), style: isDate(c) ? { numFmt: "dd-mm-yyyy" } : {} }));
   const asDate = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00Z`) : v ?? null);

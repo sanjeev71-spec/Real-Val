@@ -31,6 +31,11 @@ if (COMPANY.gstManual) COMPUTED.delete("GST");
 /** Columns a person (or the CSV upload) supplies. Everything else is calculated. */
 export const BKG_INPUT_KEYS: string[] = BKG_COLUMNS.filter((c) => !COMPUTED.has(c));
 
+/** Column order of the Bkg downloads (Bkg, Data file, Director pack): Project and Builder before Client, SourceOfLead and PropertyType before RC/RA. */
+const DL_MOVED = new Set(["SourceOfLead", "PropertyType", "Project", "Builder"]);
+export const BKG_DOWNLOAD_ORDER: string[] = (BKG_COLUMNS as readonly string[]).filter((c) => !DL_MOVED.has(c))
+  .flatMap((c) => (c === "Client" ? ["Project", "Builder", c] : c === "RC/RA" ? ["SourceOfLead", "PropertyType", c] : [c]));
+
 export const DATE_KEYS = new Set(["BkgMonth", "BkgLoginDate", "ExpectedCollectionDate"]);
 export const NUMBER_KEYS = new Set([
   "Area","BSPPSF","InaugralDiscountPSF","NPVDiscountPSF","SchemeDiscountPSF","FormRevisedPSF","AgreementRevisedPSF",

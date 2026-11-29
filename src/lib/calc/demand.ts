@@ -4,7 +4,9 @@ import { isoToSerial, N, num, str, type Cell } from "./excel";
 export const FIRST_DEMAND_DAYS = 45;
 export const GST_FACTOR = 1.12;
 
-export type DemandStatus = "due" | "cleared" | "nocost";
+export type DemandStatus = "due" | "cleared" | "nocost" | "cancelled";
+/** BBA Done but the SPD received differs from Area x AgreementRevisedPSF by more than this (rupees). */
+export const SPD_TOLERANCE = 100;
 
 export interface DemandRow {
   BkgID: string;
@@ -34,7 +36,9 @@ export interface DemandRow {
   FirstNetDemandGST: number;
   DelayDays: number;
   BBAStatus: string;
-  SPD: number;
+  SPD: number; // SPD received (Bkg SPD)
+  ExpectedSPD: number; // Area x AgreementRevisedPSF
+  spdMismatch: boolean; // BBA Done and SPD differs from ExpectedSPD by more than SPD_TOLERANCE
   SecondDueDate: number | null;
   SecondDemandAmt: number;
   SecondAROffset: number;
@@ -99,7 +103,9 @@ export function computeDemand(
     FirstNetDemandGST: T * GST_FACTOR,
     DelayDays: T > 0 && P !== null ? Math.max(0, opts.today - P) : 0,
     BBAStatus: str(b["BBA Status"]),
-    SPD: F * H, // the sheet's "SPD" column is Area × AgreementRevisedPSF
+    SPD: N(b.SPD as number), // received as SPD (Bkg)
+    ExpectedSPD: F * H,
+    spdMismatch: str(b["BBA Status"]).trim().toLowerCase() === "bba done" && Math.abs(N(b.SPD as number) - F * H) > SPD_TOLERANCE,
     SecondDueDate: opts.structureDate,
     SecondDemandAmt: Z,
     SecondAROffset: AA,
@@ -108,7 +114,7 @@ export function computeDemand(
     ThirdDemandAmt: AD,
     ThirdNetDemand: AD,
     TotalOutstanding: AF,
-    status: M === 0 ? "nocost" : T > 0.005 ? "due" : "cleared",
+    status: str(b.FormStatus).trim().toLowerCase() === "cancel" ? "cancelled" : M === 0 ? "nocost" : T > 0.005 ? "due" : "cleared",
   };
 }
 
@@ -118,6 +124,7 @@ export const DEMAND_COLUMNS: [keyof DemandRow, string, "text" | "date" | "num" |
   ["Builder", "Builder", "text"],
   ["Project", "Project", "text"],
   ["Client", "Client", "text"],
+  ["FormStatus", "FormStatus", "text"],
   ["UnitNo", "UnitNo", "text"],
   ["BkgID", "BkgID", "text"],
   ["BrokerName", "BrokerName", "text"],
@@ -140,7 +147,8 @@ export const DEMAND_COLUMNS: [keyof DemandRow, string, "text" | "date" | "num" |
   ["FirstNetDemandGST", "1st Net Demand Including GST", "num"],
   ["DelayDays", "Delay Days (1st Demand)", "int"],
   ["BBAStatus", "BBA Status", "text"],
-  ["SPD", "SPD", "num"],
+  ["SPD", "SPD Recd", "num"],
+  ["ExpectedSPD", "SPD due (Area × AgreementRevisedPSF)", "num"],
   ["SecondDueDate", "2nd Demand Due Date", "date"],
   ["SecondDemandAmt", "2nd Demand Amt (30%)", "num"],
   ["SecondAROffset", "2nd AgreementRevised Offset", "num"],

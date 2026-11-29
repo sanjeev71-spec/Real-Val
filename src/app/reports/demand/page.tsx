@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 export default async function DemandPage() {
   const user = await requireUser(["master", "admin", "sales"]);
-  const rows = await demandRows(user.role === "sales" ? user.empCode : null);
+  const rows = await demandRows(user.role === "sales" ? user.empCode : null, true);
   return (
     <div className="space-y-4">
       <div>
@@ -15,6 +15,7 @@ export default async function DemandPage() {
         <p className="text-sm text-[var(--muted)]">
           Live and Not Live bookings, sorted by Director, Builder, Project and Client, with Director subtotals. <b>Due</b> = 1st net demand still pending;
           <b> Cleared</b> = 1st demand covered by cheques received. 1st demand falls 45 days after booking; 2nd and 3rd dates come from the project&apos;s price list.
+          Cancelled bookings are listed in red (All tab) and are not added to the totals.
         </p>
       </div>
       <DemandReport rows={rows} />

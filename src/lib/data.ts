@@ -271,13 +271,14 @@ export async function expFormData() {
 import { computeDemand, type DemandRow } from "./calc/demand";
 
 /** Demand report rows: Live and Not Live bookings, sorted by Director, Builder, Project, Client. */
-export async function demandRows(onlyEmp?: string | null): Promise<DemandRow[]> {
+/** Live and Not Live bookings (with withCancelled, cancelled ones too - the Demand report lists them in red, outside the totals). */
+export async function demandRows(onlyEmp?: string | null, withCancelled = false): Promise<DemandRow[]> {
   const db = await getDb();
   const [rows, pl] = await Promise.all([computedBookings(), db.select().from(s.priceList)]);
   const today = todaySerial();
   const lc = (x: unknown) => String(x ?? "").toLowerCase();
   return rows
-    .filter((r) => SOLD_STATUSES.includes(String(r.FormStatus ?? "")))
+    .filter((r) => SOLD_STATUSES.includes(String(r.FormStatus ?? "")) || (withCancelled && String(r.FormStatus ?? "").toLowerCase() === "cancel"))
     .filter((r) => !onlyEmp || r.Emp === onlyEmp)
     .map((r) => {
       // 2nd / 3rd demand dates come from the project's price list on the booking date

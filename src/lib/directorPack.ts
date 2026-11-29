@@ -1,7 +1,7 @@
 // Individual P&L pack for one Director: 4 sheets (P&L summary TL-wise, Bkg Data, Exp Data, Employee Data) as an .xlsx.
 import ExcelJS from "exceljs";
 import { computeTlSummary, serialOf, yearOf, type PnlData } from "./calc/pnl";
-import { BKG_INPUT_KEYS, NUMBER_KEYS, colName } from "./fields";
+import { BKG_DOWNLOAD_ORDER, BKG_INPUT_KEYS, NUMBER_KEYS, colName } from "./fields";
 import { CALC_COLOUR, EXP_FILL_COLS, FILL_COLOUR } from "./expLayout";
 import { codeOf, isoToSerial, num } from "./calc/excel";
 import type { BookingRow } from "./calc/booking";
@@ -172,6 +172,9 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
     ["p:ov", "Override_Share"], ["p:ovRA", "Override_Share RA"], ["p:tot", "Total Share (incl. Override)"], ["p:totRA", "Total Share RA (incl. Override)"],
     ["p:comm", "Comm Paid"], ["p:basis", "Basis"],
   ];
+  // the Bkg columns in the order of the Bkg download (Project before Client ...); the pack's own columns stay at the end in their order
+  const pos = (k: string) => (k.startsWith("p:") ? 10_000 : BKG_DOWNLOAD_ORDER.indexOf(k));
+  cols.sort((a, b) => pos(a[0]) - pos(b[0]) || cols.indexOf(a) - cols.indexOf(b));
   const keys = cols.map((c) => c[0]);
   const hdr2 = ws2.getRow(1);
   cols.forEach(([k, h], i) => {
@@ -221,7 +224,7 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
   tr.font = { bold: true };
   tr.eachCell((c, i) => { c.border = { top: { style: "thin" } }; if (i > 1) c.numFmt = NUM; });
   keys.forEach((k, i) => (ws2.getColumn(i + 1).width = k === "BkgMonth" || k === "BkgID" ? 12 : k === "Emp" ? 26 : k === "Client" || k === "Project" ? 28 : k === "p:basis" ? 18 : 14));
-  ws2.views = [{ state: "frozen", xSplit: 4, ySplit: 1 }];
+  ws2.views = [{ state: "frozen", xSplit: keys.indexOf("Client") + 1, ySplit: 1 }]; // frozen up to Client
   ws2.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: keys.length } };
 
   // ---- 3. Exp data (ExpType Expense only, this Director, ValueDate in the exp period). Heading in row 1 so it uploads as it is
