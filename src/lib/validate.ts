@@ -67,7 +67,7 @@ export function validateBooking(d: FormData, m: MasterData, o: ValidateOpts): Er
   req("Emp", "Associate");
   req("Client", "Applicant name");
   req("Project", "Project");
-  if (!COMPANY.freeUnits) req("UnitNo", "Unit");
+  if (!COMPANY.freeUnits && o.mode === "scd") req("UnitNo", "Unit"); // uploads may add a booking before its unit is known
   req("FormStatus", "Form status");
   if (o.mode === "scd") {
     req("ContactNo", "Mobile 1");
