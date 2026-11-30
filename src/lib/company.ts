@@ -52,7 +52,7 @@ const COMPANIES: Record<Company["key"], Company> = {
   realv: {
     key: "realv", name: "Realty Vault", legalName: "Realty Vault Pvt. Ltd.", form: "SCD", formLong: "Sale Confirmation Dossier",
     idPrefix: "RV", idDigits: 4, topCode: "200001", empCompany: "RV", idExample: "RV0001", gstRate: 0.12, gstManual: false, manualMasters: false, freeUnits: false, hrEmpUpload: false, seatCostPerMonth: 0, dashShowShare: false, ffFromRevenue: true, brokerHead: "Outside Broker",
-    annexRecdBy: { typed: "Recd by partner", rest: "Balance retained" }, annexCommModes: [],
+    annexRecdBy: { typed: "Recd by partner", rest: "Recd by RealV" }, annexCommModes: ["spd"],
     companyDash: { director: "200001", top: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002", "Simran Rastogi~100051"] },
     defaultPartners: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002"],
   },
