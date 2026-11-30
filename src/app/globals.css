@@ -74,3 +74,14 @@ html:not([data-density="comfortable"]) .table td { padding-top: 0.28rem; padding
 @keyframes loadbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 .loadbar { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60; overflow: hidden; background: transparent; }
 .loadbar::before { content: ""; display: block; height: 100%; width: 40%; background: var(--accent); animation: loadbar 1s infinite ease-in-out; }
+
+/* annexures: print only the annexure, in colour */
+.annex td, .annex th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+@media print {
+  header, .no-print, .loadbar { display: none !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  .annexure { font-size: 10px; }
+  .annexure .table td, .annexure .table th { padding: 2px 6px !important; font-size: 10px; }
+  .annexure .tablewrap, .annexure .overflow-x-auto { overflow: visible !important; }
+  @page { size: A4 landscape; margin: 10mm; }
+}

@@ -323,3 +323,19 @@ export const bookingEvents = pgTable("booking_events", {
   correctedBy: integer("corrected_by"),
   correctedAt: timestamp("corrected_at", { withTimezone: true }),
 }, (t) => [index("bev_bkg_idx").on(t.bkgId), index("bev_eff_idx").on(t.effectiveDate), index("bev_grp_idx").on(t.grp)]);
+
+/** Saved Khatu annexures (how the SPD of each booking was used): the booking columns, typed overrides and a copy of the figures at the last save. */
+export const khatuAnnexures = pgTable("khatu_annexures", {
+  id: serial("id").primaryKey(),
+  caseNo: text("case_no").notNull().unique(),
+  title: text("title").notNull().default(""),
+  columns: text("columns").notNull(), // "TRPL662, TRPL995+TRPL1002, ..."
+  status: text("status").notNull().default("Draft"), // Draft | Final
+  state: jsonb("state").$type<Record<string, unknown>>().notNull(),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+  summary: jsonb("summary").$type<Record<string, number>>().notNull(),
+  createdBy: integer("created_by"),
+  updatedBy: integer("updated_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
