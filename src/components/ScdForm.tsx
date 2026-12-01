@@ -25,6 +25,7 @@ export function ScdForm({ masters, initial, role, mode }: { masters: MasterData;
   const hierarchy = useMemo(() => new Hierarchy(masters.employees), [masters.employees]);
   const filled = useMemo(() => applyLookups(d, masters, true), [d, masters]);
   const MANUAL = COMPANY.manualMasters; // TRPL: master-derived fields are typed; the masters only suggest (grey hint, used when left blank)
+  const SLABS_TYPED = !MANUAL && COMPANY.manualSlabs; // RealV: DSlab / DSlabType typed by the back office like CSlab / ASlab; the price list only suggests (TRPL: already typed as a master field)
   const calc = useMemo(
     () =>
       computeBooking(filled, {
@@ -86,6 +87,23 @@ export function ScdForm({ masters, initial, role, mode }: { masters: MasterData;
     </Field>
     );
   };
+  // DSlab / DSlabType where they are typed: back office types them; a blank one takes the price list value (shown as the grey hint)
+  const slabNum = (k: string, label: string) => (
+    <Field k={k} label={label} errors={errors}>
+      <input id={k} className="input text-right" inputMode="decimal" readOnly={!backOffice}
+        placeholder={filled[k] != null ? `${fmtNum(filled[k])} (price list)` : undefined}
+        value={backOffice ? String(d[k] ?? "") : fmtNum(filled[k])}
+        onChange={(e) => set(k, e.target.value === "" ? null : Number.isNaN(Number(e.target.value)) ? e.target.value : Number(e.target.value))} />
+    </Field>
+  );
+  const slabTxt = (k: string, label: string) => (
+    <Field k={k} label={label} errors={errors}>
+      <input id={k} className="input" readOnly={!backOffice}
+        placeholder={filled[k] != null ? String(filled[k]) : undefined}
+        value={String((backOffice ? d[k] : filled[k]) ?? "")}
+        onChange={(e) => set(k, e.target.value === "" ? null : e.target.value)} />
+    </Field>
+  );
   const sel = (k: string, label: string, options: string[], req = false) => (
     <Field k={k} label={label} req={req} errors={errors}>
       <select id={k} className="input" value={String(d[k] ?? "")} onChange={(e) => set(k, e.target.value || null)}>
@@ -280,8 +298,8 @@ export function ScdForm({ masters, initial, role, mode }: { masters: MasterData;
             {out("CoRev", calc.CoRev, true)}
           </div>
           <div className="space-y-3">
-            {num("DSlab", "DSlab (price list)", true)}
-            {txt("DSlabType", "DSlabType", { ro: true })}
+            {SLABS_TYPED ? slabNum("DSlab", backOffice ? "DSlab" : "DSlab (back office)") : num("DSlab", "DSlab (price list)", true)}
+            {SLABS_TYPED ? slabTxt("DSlabType", "DSlabType") : txt("DSlabType", "DSlabType", { ro: true })}
             {out("DirectorRevenue", calc.DirectorRevenue, true)}
           </div>
           <div className="space-y-3">

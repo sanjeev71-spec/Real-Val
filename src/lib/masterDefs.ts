@@ -1,4 +1,6 @@
-// Project, Inventory and Price List masters (TRPL): column definitions shared by the pages, the upload and the template.
+import { COMPANY } from "./company";
+
+// Project, Inventory and Price List masters (TRPL; RealV uses the Inventory and Price list pages): column definitions shared by the pages, the upload and the template.
 export type MasterKind = "projects" | "inventory" | "pricelist";
 export interface MasterCol { key: string; label: string; type: "text" | "num" | "date"; req?: boolean; aliases?: string[] }
 export interface MasterDef { kind: MasterKind; title: string; blurb: string; cols: MasterCol[]; example: Record<string, string | number> }
@@ -16,7 +18,9 @@ export const MASTER_DEFS: Record<MasterKind, MasterDef> = {
   },
   inventory: {
     kind: "inventory", title: "Inventory",
-    blurb: "Units of each project with their area. A unit found here is checked against sold / on-hold units; a unit not listed is still accepted on a booking.",
+    blurb: COMPANY.manualMasters
+      ? "Units of each project with their area. A unit found here is checked against sold / on-hold units; a unit not listed is still accepted on a booking."
+      : "Units of each project with their area. A booking on the form must use a unit listed here (and not sold to another live booking); a Bkg upload adds a missing unit here by itself, with the row's Area. Area of a new booking is taken from here.",
     cols: [
       { key: "project", label: "Project", type: "text", req: true },
       { key: "unitNo", label: "UnitNo", type: "text", req: true, aliases: ["unit", "unit no", "unit no."] },
@@ -44,6 +48,8 @@ export const MASTER_DEFS: Record<MasterKind, MasterDef> = {
 };
 
 export const isMasterKind = (k: string): k is MasterKind => k in MASTER_DEFS;
+/** Masters with a page: all three where the masters are typed (TRPL); Inventory and Price list only on RealV (its Project list comes from the import). */
+export const masterOpen = (k: string): k is MasterKind => isMasterKind(k) && (COMPANY.manualMasters || k !== "projects");
 const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** Column key for a file header (label, key or alias, ignoring case and punctuation), or null. */
 export function masterKeyOfHeader(kind: MasterKind, header: string): string | null {

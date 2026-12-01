@@ -313,13 +313,13 @@ export async function splitExpLineAction(lineId: number) {
 
 // ---- Project / Inventory / Price list masters (TRPL; Admin and Master, applied at once - they only suggest values on a booking)
 import { applyMasterUpload, checkMasterUpload, deleteMasterRow, saveMasterRow, seedProjectsFromBkg, syncBookingsToProjects, type MasterCheck, type MasterCheckRow } from "@/lib/masterData";
-import { isMasterKind } from "@/lib/masterDefs";
+import { masterOpen } from "@/lib/masterDefs";
 
 type MasterCheckRes = { ok: boolean; message?: string; rows?: MasterCheckRow[]; warnings?: string[]; counts?: MasterCheck["counts"]; applied?: boolean };
 let masterUserId = 0;
 async function masterGuard(kind: string) {
   masterUserId = (await requireUser(["admin", "master"])).id;
-  if (!isMasterKind(kind)) throw new Error("Unknown master");
+  if (!masterOpen(kind)) throw new Error("Unknown master");
   return kind;
 }
 export async function masterRowSaveAction(kind: string, id: string | null, input: Record<string, unknown>) {

@@ -25,6 +25,8 @@ export interface Company {
   defaultPartners: string[];
   /** true = Project, Unit, Builder, Area and the price-list fields are typed on the booking (masters only suggest them). */
   manualMasters: boolean;
+  /** true = DSlab / DSlabType are typed on the booking like CSlab and ASlab (the price list only suggests them for a blank one). */
+  manualSlabs: boolean;
   /** true = UnitNo may be blank and the same unit may be on several bookings (no unit checks). */
   freeUnits: boolean;
   /** true = HR may use Upload Emp (sent to Master for approval); false = only Master uploads Emp. */
@@ -51,14 +53,14 @@ export interface Company {
 const COMPANIES: Record<Company["key"], Company> = {
   realv: {
     key: "realv", name: "Realty Vault", legalName: "Realty Vault Pvt. Ltd.", form: "SCD", formLong: "Sale Confirmation Dossier",
-    idPrefix: "RV", idDigits: 4, topCode: "200001", empCompany: "RV", idExample: "RV0001", gstRate: 0.12, gstManual: false, manualMasters: false, freeUnits: false, hrEmpUpload: false, seatCostPerMonth: 0, dashShowShare: false, ffFromRevenue: true, brokerHead: "Outside Broker",
+    idPrefix: "RV", idDigits: 4, topCode: "200001", empCompany: "RV", idExample: "RV0001", gstRate: 0.12, gstManual: false, manualMasters: false, manualSlabs: true, freeUnits: false, hrEmpUpload: false, seatCostPerMonth: 0, dashShowShare: false, ffFromRevenue: true, brokerHead: "Outside Broker",
     annexRecdBy: { typed: "Recd by partner", rest: "Recd by RealV" }, annexCommModes: ["spd"],
     companyDash: { director: "200001", top: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002", "Simran Rastogi~100051"] },
     defaultPartners: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002"],
   },
   trpl: {
     key: "trpl", name: "Truevisory Realty", legalName: "Truevisory Realty Pvt. Ltd.", form: "SIF", formLong: "Sales Information Form",
-    idPrefix: "TRPL", idDigits: 4, topCode: "TV0022", empCompany: "Truevisory Realty Pvt Ltd", idExample: "TRPL5200", gstRate: 0, gstManual: true, manualMasters: true, freeUnits: true, hrEmpUpload: true, seatCostPerMonth: 5000, dashShowShare: true, ffFromRevenue: false, brokerHead: "Outside Broker", companyDash: null,
+    idPrefix: "TRPL", idDigits: 4, topCode: "TV0022", empCompany: "Truevisory Realty Pvt Ltd", idExample: "TRPL5200", gstRate: 0, gstManual: true, manualMasters: true, manualSlabs: true, freeUnits: true, hrEmpUpload: true, seatCostPerMonth: 5000, dashShowShare: true, ffFromRevenue: false, brokerHead: "Outside Broker", companyDash: null,
     annexRecdBy: { typed: "Recd by Aman Jain", rest: "Recd by Sachin" }, annexCommModes: ["aman jain"],
     defaultPartners: ["Aman Jain~TV0022"],
   },

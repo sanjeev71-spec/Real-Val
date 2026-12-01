@@ -52,9 +52,9 @@ export function employeeNames(m: MasterData): string[] {
  */
 export function applyLookups(input: FormData, m: MasterData, fixed: boolean): FormData {
   const out: FormData = { ...input };
-  const set = (k: string, v: string | number | null | undefined) => {
+  const set = (k: string, v: string | number | null | undefined, typed = COMPANY.manualMasters) => {
     if (v === undefined) return;
-    if ((fixed && !COMPANY.manualMasters) || out[k] === null || out[k] === undefined || str(out[k]) === "") out[k] = v;
+    if ((fixed && !typed) || out[k] === null || out[k] === undefined || str(out[k]) === "") out[k] = v;
   };
   if (out.BkgLoginDate && !out.BkgMonth) out.BkgMonth = out.BkgLoginDate;
   if (fixed) out.BkgMonth = out.BkgLoginDate ?? null;
@@ -80,8 +80,9 @@ export function applyLookups(input: FormData, m: MasterData, fixed: boolean): Fo
     set("BSPPSF", pl.bsp);
     set("OtherChargesPSF", pl.oc);
     set("PaymentPlan", pl.paymentPlan);
-    set("DSlab", pl.slab);
-    set("DSlabType", pl.slabType);
+    // typed on the booking where COMPANY.manualSlabs: the price list only fills a blank one
+    set("DSlab", pl.slab, COMPANY.manualMasters || COMPANY.manualSlabs);
+    set("DSlabType", pl.slabType, COMPANY.manualMasters || COMPANY.manualSlabs);
   }
 
   if (str(out.Branch) === "" && out.Emp) {

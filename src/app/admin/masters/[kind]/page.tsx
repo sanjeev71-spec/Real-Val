@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { COMPANY } from "@/lib/company";
-import { MASTER_DEFS, isMasterKind } from "@/lib/masterDefs";
+import { MASTER_DEFS, masterOpen } from "@/lib/masterDefs";
 import { loadMasterRows, projectsSeeded } from "@/lib/masterData";
 import { MasterManager } from "@/components/MasterManager";
 
@@ -11,7 +10,7 @@ export const maxDuration = 60;
 export default async function MasterPage({ params }: { params: Promise<{ kind: string }> }) {
   await requireUser(["admin", "master"]);
   const { kind } = await params;
-  if (!COMPANY.manualMasters || !isMasterKind(kind)) notFound();
+  if (!masterOpen(kind)) notFound();
   const rows = await loadMasterRows(kind);
   const canSeed = kind === "projects" && !(await projectsSeeded());
   const def = MASTER_DEFS[kind];
