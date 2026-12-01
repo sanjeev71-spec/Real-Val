@@ -177,10 +177,16 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
   for (const c of [3, yStart - 1]) ws1.getCell(6, c).fill = { type: "pattern", pattern: "none" };
   ws1.getCell(5, tlStart).value = "TL-wise"; ws1.getCell(5, yStart).value = "Year-wise (calendar year)";
   ws1.getCell(5, tlStart).font = { bold: true }; ws1.getCell(5, yStart).font = { bold: true };
+  // section rows: a blank row above each, and a light highlight across the figures (not the gap columns)
+  const SECTION = new Set(["DirectorRevenue + Incentives", "Broker Amount", "Client Discount", "Expense summary - TL wise"]);
+  const lastCol = yStart + years.length - 1;
   for (const l of lines) {
+    if (SECTION.has(l.label)) ws1.addRow([]);
     const r = ws1.addRow([l.label, Math.round(sum(l.vals)), null, ...tl.map((x) => Math.round(l.vals[x.i])), null, ...l.ys.map(Math.round)]);
     if (l.bold) r.font = { bold: true };
     r.eachCell((c, i) => { if (i > 1) c.numFmt = NUM; });
+    if (SECTION.has(l.label))
+      for (let c = 1; c <= lastCol; c++) if (c !== 3 && c !== yStart - 1) r.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF2CC" } };
   }
   ws1.getColumn(1).width = 34; ws1.getColumn(2).width = 16; ws1.getColumn(3).width = 3; ws1.getColumn(yStart - 1).width = 3;
   for (let c = tlStart; c < yStart - 1; c++) ws1.getColumn(c).width = 16;
