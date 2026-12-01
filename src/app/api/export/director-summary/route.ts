@@ -1,5 +1,5 @@
 import { currentUser } from "@/lib/auth";
-import { computedBookings, loadPnlData, pnlDirectorInfo } from "@/lib/data";
+import { computedBookings, expWithCalc, loadPnlData, pnlDirectorInfo } from "@/lib/data";
 import { buildDirectorSummary } from "@/lib/directorSummary";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +26,8 @@ export async function GET(req: Request) {
     const [code, date] = v.split("|");
     if (code && isoOk(date ?? null)) bkgFromFor[code.trim().toLowerCase()] = date;
   }
-  const [pnl, bookings] = await Promise.all([loadPnlData(), computedBookings()]);
-  const data = await buildDirectorSummary({ directors, bkgFrom, bkgTo, expFrom, expTo, bkgFromFor, pnl, bookings });
+  const [pnl, bookings, exps] = await Promise.all([loadPnlData(), computedBookings(), expWithCalc()]);
+  const data = await buildDirectorSummary({ directors, bkgFrom, bkgTo, expFrom, expTo, bkgFromFor, pnl, bookings, exps: exps as unknown as Record<string, unknown>[] });
   const today = new Date().toISOString().slice(0, 10);
   return new Response(new Uint8Array(data), {
     headers: { "Content-Type": XLSX, "Content-Disposition": `attachment; filename="PnL Summary - all Directors - ${today}.xlsx"` },

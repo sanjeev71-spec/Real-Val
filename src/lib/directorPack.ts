@@ -6,7 +6,7 @@ import { CALC_COLOUR, EXP_FILL_COLS, FILL_COLOUR } from "./expLayout";
 import { codeOf, isoToSerial, num } from "./calc/excel";
 import type { BookingRow } from "./calc/booking";
 import type { employeesWithCalc } from "./data";
-import { FF_LABEL, SEAT_CHARGED, ffOf } from "./company";
+import { COMPANY, FF_LABEL, SEAT_CHARGED, ffOf } from "./company";
 import { addEmpActionList } from "./empActionList";
 
 type ExpRowAny = Record<string, unknown>;
@@ -42,13 +42,47 @@ function header(ws: ExcelJS.Worksheet, row: number, cols: string[]) {
 const title = (ws: ExcelJS.Worksheet, lines: string[]) => lines.forEach((l, i) => { const c = ws.getCell(i + 1, 1); c.value = l; if (i === 0) c.font = { bold: true, size: 14 }; });
 
 const isSold = (b: BookingRow) => SOLD.has(String(b.FormStatus ?? "").trim().toLowerCase());
-export interface Det { b: BookingRow; chain: boolean; override: boolean; sold: boolean; rev: number; sharing: number; share: number; shareRA: number; ovShare: number; ovRA: number; revRA: number }
+/** Broker and Client Discount (CD) of a booking: Amount, Due = Amount x RA%, Paid (Exp), Pending Due = Due - Paid, Pending Not Due = Amount - Due. */
+export interface BcFigures { bAmt: number; bDue: number; bPaid: number; bPendDue: number; bPendNotDue: number; cAmt: number; cDue: number; cPaid: number; cPendDue: number; cPendNotDue: number }
+export const BC_KEYS: (keyof BcFigures)[] = ["bAmt", "bDue", "bPaid", "bPendDue", "bPendNotDue", "cAmt", "cDue", "cPaid", "cPendDue", "cPendNotDue"];
+export const BC_LABELS: Record<keyof BcFigures, string> = {
+  bAmt: "Broker Amount", bDue: "Broker Due (Broker Amt x RA%)", bPaid: "Broker Paid (from Exp)", bPendDue: "Broker Pending Due", bPendNotDue: "Broker Pending Not Due",
+  cAmt: "Client Discount", cDue: "CD Due (CD x RA%)", cPaid: "CD Paid (from Exp)", cPendDue: "CD Pending Due", cPendNotDue: "CD Pending Not Due",
+};
+export const CD_HEAD = "Client Discount";
+/** Paid against each booking (Payment - Receipt by BkgID, upper case) under the broker Exp Head and the Client Discount head, ValueDate up to `upTo` (serial). */
+export interface BcPaid { broker: Map<string, number>; cd: Map<string, number> }
+export function paidAgainstBookings(exps: Record<string, unknown>[], upTo: number): BcPaid {
+  const out: BcPaid = { broker: new Map(), cd: new Map() };
+  const bh = COMPANY.brokerHead.toLowerCase(), ch = CD_HEAD.toLowerCase();
+  for (const e of exps) {
+    const h = String(e.Head ?? "").trim().toLowerCase();
+    const m = h === bh ? out.broker : h === ch ? out.cd : null;
+    const id = String(e.BkgID ?? "").trim().toUpperCase();
+    const d = isoToSerial(e.ValueDate as string);
+    if (!m || !id || d === null || d > upTo) continue;
+    const g = num(e.Gross as number), rp = String(e["R/P"] ?? "");
+    m.set(id, (m.get(id) ?? 0) + (rp === "Payment" ? g : rp === "Receipt" ? -g : 0));
+  }
+  return out;
+}
+const ZERO_BC: BcFigures = { bAmt: 0, bDue: 0, bPaid: 0, bPendDue: 0, bPendNotDue: 0, cAmt: 0, cDue: 0, cPaid: 0, cPendDue: 0, cPendNotDue: 0 };
+function bcOf(b: BookingRow, paid: BcPaid | undefined): BcFigures {
+  const ra = num(b["RA%"]), id = String(b.BkgID ?? "").trim().toUpperCase();
+  const bAmt = num(b.BrokerAmt), cAmt = num(b.CreditNoteAmt);
+  const bDue = Math.round(bAmt * ra), cDue = Math.round(cAmt * ra);
+  const bPaid = paid?.broker.get(id) ?? 0, cPaid = paid?.cd.get(id) ?? 0;
+  return { bAmt, bDue, bPaid, bPendDue: bDue - bPaid, bPendNotDue: bAmt - bDue, cAmt, cDue, cPaid, cPendDue: cDue - cPaid, cPendNotDue: cAmt - cDue };
+}
+
+export interface Det { b: BookingRow; chain: boolean; override: boolean; sold: boolean; rev: number; sharing: number; share: number; shareRA: number; ovShare: number; ovRA: number; revRA: number; bc: BcFigures }
 
 /** The bookings of the booking period where the Director is in the revenue-share chain (Chain) or is the override employee (Override).
  *  DirectorRevenue + Incentives = DirectorRevenue + DirectorSplRevenue + SpinToWin + IncentiveRV
  *  ShareAmt = DirectorRevenue x Director Sharing + DirectorSplRevenue + SpinToWin + IncentiveRV ; ShareAmt x RA% = ShareAmt x RA%
- *  Override_Share / Override_Share x RA are added on top. */
-export function bookingDetail(bookings: BookingRow[], director: string, bf: number, bt: number): Det[] {
+ *  Override_Share / Override_Share x RA are added on top.
+ *  Broker / Client Discount figures (bc) count on the Director's chain bookings only (zero on an override-only booking). */
+export function bookingDetail(bookings: BookingRow[], director: string, bf: number, bt: number, paid?: BcPaid): Det[] {
   const dc = codeOf(director);
   return bookings
     .filter((b) => { const m = isoToSerial(b.BkgMonth as string); return m !== null && m >= bf && m <= bt; })
@@ -62,7 +96,7 @@ export function bookingDetail(bookings: BookingRow[], director: string, bf: numb
       const rev = chain ? num(b.DirectorRevenue) + inc : 0;
       const share = chain ? Math.round(num(b.DirectorRevenue) * sharing + inc) : 0;
       const ovShare = override ? num(b.Override_Share) : 0;
-      return { b, chain, override, sold: isSold(b), rev, sharing, share, shareRA: Math.round(share * ra), ovShare, ovRA: override ? num(b.Override_SharexRA) : 0, revRA: chain ? num(b.DirectorRevenue) * ra : 0 };
+      return { b, chain, override, sold: isSold(b), rev, sharing, share, shareRA: Math.round(share * ra), ovShare, ovRA: override ? num(b.Override_SharexRA) : 0, revRA: chain ? num(b.DirectorRevenue) * ra : 0, bc: chain ? bcOf(b, paid) : ZERO_BC };
     })
     .filter((d) => d.chain || d.override)
     .sort((x, y) => String(x.b.BkgMonth).localeCompare(String(y.b.BkgMonth)));
@@ -81,7 +115,7 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
   //   ShareAmt = DirectorRevenue x Director Sharing + DirectorSplRevenue + SpinToWin + IncentiveTRPL ; ShareAmt x RA% = ShareAmt x RA%
   //   Override_Share / Override_Share x RA are added on top.
   const lowest = (b: BookingRow) => { for (let k = 0; k < 5; k++) { const e = String(b[`L${k}_Emp`] ?? ""); if (e) return codeOf(e).toLowerCase(); } return ""; };
-  const det = bookingDetail(inp.bookings, inp.director, bf, bt);
+  const det = bookingDetail(inp.bookings, inp.director, bf, bt, paidAgainstBookings(inp.exps, et));
   const live = det.filter((d) => d.sold);
   const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
   const sumOf = (f: (d: Det) => number) => live.reduce((s, d) => s + f(d), 0);
@@ -91,7 +125,7 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
   const sb = computeTlSummary(inp.pnl, inp.director, bf, bt);
   const se = computeTlSummary(inp.pnl, inp.director, ef, et);
   const ws1 = wb.addWorksheet("P&L Summary");
-  title(ws1, [`P&L Summary TL-wise and year-wise - ${inp.director}`, ...periods, "Bookings counted: Live and Not Live only. ShareAmt and ShareAmt x RA% include the Override share. TLs with nothing in any row are not shown."]);
+  title(ws1, [`P&L Summary TL-wise and year-wise - ${inp.director}`, ...periods, `Bookings counted: Live and Not Live only. ShareAmt and ShareAmt x RA% include the Override share. Broker / CD Paid = Exp Heads "${COMPANY.brokerHead}" / "${CD_HEAD}" against the booking up to the end of the exp period; Due = Amount x RA%. TLs with nothing in any row are not shown.`]);
   // the TL columns of the two runs can differ (team in a different window): align on code
   const codes = [...new Set([...sb.cols, ...se.cols].map((c) => c.code))];
   const nameOf = new Map([...se.cols, ...sb.cols].map((c) => [c.code, c.name]));
@@ -99,6 +133,8 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
   // revenue per TL: each booking's DirectorRevenue + Incentives sits with the TL at the bottom of its chain
   const revInc = codes.map((c) => live.reduce((s, d) => (d.chain && lowest(d.b) === c.toLowerCase() ? s + d.rev : s), 0));
   const share = at(sb, sb.share), shareRA = at(sb, sb.shareRA);
+  // broker / client discount per TL: like revenue, each booking sits with the TL at the bottom of its chain
+  const bcTl = Object.fromEntries(BC_KEYS.map((k) => [k, codes.map((c) => live.reduce((s, d) => (d.chain && lowest(d.b) === c.toLowerCase() ? s + d.bc[k] : s), 0))])) as Record<keyof BcFigures, number[]>;
   // the detail rounds ShareAmt per booking; keep the summary equal to it to the rupee by settling the rounding on the Director's own column
   const own = codes.indexOf(dc.toLowerCase());
   const settle = (arr: number[], target: number) => { const d = Math.round(target) - Math.round(sum(arr)); if (own >= 0 && Math.abs(d) <= 100) arr[own] += d; };
@@ -120,7 +156,8 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
     const eh: Record<string, number> = Object.fromEntries(heads.map((h) => [h, sy?.total.exp[h] ?? 0]));
     const expT = sy ? sy.total.expTotal : 0;
     const sh = dy.reduce((s, d) => s + d.share + d.ovShare, 0), sr = dy.reduce((s, d) => s + d.shareRA + d.ovRA, 0);
-    return { revInc: dy.reduce((s, d) => s + d.rev, 0), share: sh, shareRA: sr, expTotal: expT, ff: ffOf(dy.reduce((s, d) => s + d.rev, 0), sh, expT), pl: sr - expT, eh };
+    const bc = Object.fromEntries(BC_KEYS.map((k) => [k, dy.reduce((s, d) => s + d.bc[k], 0)])) as Record<keyof BcFigures, number>;
+    return { revInc: dy.reduce((s, d) => s + d.rev, 0), share: sh, shareRA: sr, expTotal: expT, ff: ffOf(dy.reduce((s, d) => s + d.rev, 0), sh, expT), pl: sr - expT, eh, bc };
   });
 
   const lines: { label: string; vals: number[]; ys: number[]; bold: boolean }[] = [
@@ -129,6 +166,7 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
     { label: "DirectorRevenue + Incentives", vals: revInc, ys: yr.map((x) => x.revInc), bold: false },
     { label: "ShareAmt", vals: share, ys: yr.map((x) => x.share), bold: false },
     { label: "ShareAmt x RA%", vals: shareRA, ys: yr.map((x) => x.shareRA), bold: false },
+    ...BC_KEYS.map((k) => ({ label: BC_LABELS[k], vals: bcTl[k], ys: yr.map((x) => x.bc[k]), bold: k === "bAmt" || k === "cAmt" })),
     { label: "Expense summary - TL wise", vals: expTotal, ys: yr.map((x) => x.expTotal), bold: true },
     ...heads.map((h) => ({ label: h, vals: exp[h], ys: yr.map((x) => x.eh[h]), bold: false })),
   ];
@@ -171,6 +209,8 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
     K("RC/RA"), K("SPD"), K("ChqAmt"), K("Recd%"), K("DSlab"), K("DirectorRevenue"), K("DirectorSplRevenue"), K("SpinToWin"), K("IncentivePOC"), K("IncentiveRV"), K("IncentiveBuilder"),
     ["p:rev", "DirectorRevenue + Incentives"], ["p:revRA", "Director Revenue RA"], ["p:sharing", "Director Sharing"], ["p:share", "Director Share"], ["p:shareRA", "Director Share RA"],
     ["p:ov", "Override_Share"], ["p:ovRA", "Override_Share RA"], ["p:tot", "Total Share (incl. Override)"], ["p:totRA", "Total Share RA (incl. Override)"],
+    K("BrokerAmt"), K("CreditNoteAmt"),
+    ...BC_KEYS.filter((k) => k !== "bAmt" && k !== "cAmt").map((k): [string, string] => [`p:${k}`, BC_LABELS[k]]),
     ["p:comm", "Comm Paid"], ["p:basis", "Basis"],
   ];
   // the Bkg columns in the order of the Bkg download (Project before Client ...); the pack's own columns stay at the end in their order
@@ -187,8 +227,8 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
   });
   const TEXT = new Set(["BkgID", "Emp", "Client", "Project", "FormStatus", "PaymentPlan", "RC/RA", "p:basis"]);
   const SUMKEYS = new Set(["TotalCostAmt", "GST", "TCWithGST", "SPD", "ChqAmt", "DSlab", "DirectorRevenue", "DirectorSplRevenue", "SpinToWin", "IncentivePOC", "IncentiveRV", "IncentiveBuilder",
-    "p:rev", "p:revRA", "p:share", "p:shareRA", "p:ov", "p:ovRA", "p:tot", "p:totRA", "p:comm"]);
-  const CHAINONLY = new Set(["TotalCostAmt", "GST", "TCWithGST", "DirectorRevenue", "DirectorSplRevenue", "SpinToWin", "IncentivePOC", "IncentiveRV", "IncentiveBuilder"]);
+    "p:rev", "p:revRA", "p:share", "p:shareRA", "p:ov", "p:ovRA", "p:tot", "p:totRA", "p:comm", "BrokerAmt", "CreditNoteAmt", ...BC_KEYS.map((k) => `p:${k}`)]);
+  const CHAINONLY = new Set(["BrokerAmt", "CreditNoteAmt", "TotalCostAmt", "GST", "TCWithGST", "DirectorRevenue", "DirectorSplRevenue", "SpinToWin", "IncentivePOC", "IncentiveRV", "IncentiveBuilder"]);
   const totals: Record<string, number> = {};
   for (const d of det) {
     const b = d.b;
@@ -198,6 +238,7 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
       "p:ov": d.ovShare, "p:ovRA": d.ovRA, "p:tot": d.share + d.ovShare, "p:totRA": d.shareRA + d.ovRA,
       "p:comm": commPaid.get(String(b.BkgID ?? "").trim().toUpperCase()) ?? 0,
       "p:basis": c && d.override ? "Chain + Override" : c ? "Chain" : "Override",
+      ...Object.fromEntries(BC_KEYS.map((k) => [`p:${k}`, c ? d.bc[k] : null])),
     };
     const vals = keys.map((k): string | number | Date | null => {
       if (k.startsWith("p:")) return p[k];
