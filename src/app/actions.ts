@@ -447,10 +447,18 @@ export async function empUploadCommitAction(form: FormData): Promise<{ ok: boole
 }
 
 // ---- Combined upload: one .xlsx with the sheets Emp, Bkg and Exp (Master only). Applied in that order, each as its own logged change.
-export interface AllSheetResult { sheet: "Emp" | "Bkg" | "Exp"; present: boolean; included: boolean; todo: number; summary: string; badRows: number; errors: string[]; warnings: string[] }
+/** One row of a sheet that changes something or has a problem, for the detail table under the sheet summary. */
+export interface AllDetailRow { row: number; kind: string; ref: string; info: string[]; changes: { field: string; from: unknown; to: unknown }[]; errors: string }
+export interface AllSheetResult { sheet: "Emp" | "Bkg" | "Exp"; present: boolean; included: boolean; todo: number; summary: string; badRows: number; errors: string[]; warnings: string[]; details?: AllDetailRow[] }
 export interface AllCheckResult { ok: boolean; message?: string; sheets?: AllSheetResult[] }
 export interface AllCommitResult { ok: boolean; message?: string; done?: { sheet: string; applied: boolean; id?: number; summary: string }[] }
 
+const errText = (e: Record<string, string>) => Object.entries(e).map(([k, v]) => `${k}: ${v}`).join(" · ");
+const sv = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const fmtD = (v: unknown) => { const x = sv(v); return /^d{4}-d{2}-d{2}/.test(x) ? x.slice(0, 10).split("-").reverse().join("-") : x; };
+/** Rows that add, change or fail (unchanged rows are left out), at most 500. */
+const detailRows = <T extends { kind?: string; changes: unknown[]; errors: Record<string, string> }>(rows: T[], map: (r: T) => AllDetailRow) =>
+  rows.filter((r) => r.kind !== "unchanged" || Object.keys(r.errors).length).slice(0, 500).map(map);
 const allFlags = (form: FormData) => ({
   Emp: form.get("includeEmp") === "1", Bkg: form.get("includeBkg") === "1", Exp: form.get("includeExp") === "1",
   allowAdd: form.get("allowAdd") === "1", allowUpdate: form.get("allowUpdate") === "1",
@@ -481,7 +489,8 @@ export async function allUploadCheckAction(form: FormData): Promise<AllCheckResu
     else {
       const a = await adaptCombinedEmp(file.emp);
       const r = await checkEmpUpload(a.rows, a.rowNos);
-      sheets.push({ sheet: "Emp", present: true, included: true, todo: r.items.length, summary: `${r.items.length} change(s) from ${r.rows.length} row(s) with an Action`, ...errList(r.rows), warnings: [...a.warnings, ...r.warnings] });
+      sheets.push({ sheet: "Emp", present: true, included: true, todo: r.items.length, summary: `${r.items.length} change(s) from ${r.rows.length} row(s) with an Action`, ...errList(r.rows), warnings: [...a.warnings, ...r.warnings],
+        details: detailRows(r.rows, (x) => ({ row: x.row, kind: x.action || "?", ref: x.emp, info: [], changes: x.changes, errors: errText(x.errors) })) });
     }
     if (!file.bkg) sheets.push(empty("Bkg"));
     else if (!fl.Bkg) sheets.push({ ...empty("Bkg"), present: true, summary: `${file.bkg.length} row(s) - left out` });
@@ -497,13 +506,23 @@ export async function allUploadCheckAction(form: FormData): Promise<AllCheckResu
         sheet: "Bkg", present: true, included: true, todo: r.counts.added + r.counts.changed + dates,
         summary: `${r.counts.added} new · ${r.counts.changed} changed · ${r.counts.unchanged} unchanged${dates ? ` · ${dates} cancel / RA close date(s) to set` : ""}`,
         badRows: el.badRows + dateErrors.length, errors: [...el.errors, ...dateErrors].slice(0, 25), warnings: [...r.warnings, ...dc.warnings],
+        details: detailRows(r.rows, (x) => ({
+          row: x.row, kind: x.kind, ref: x.bkgId || "auto",
+          info: [fmtD(x.data.BkgLoginDate), sv(x.data.Client), `${sv(x.data.Project)} ${sv(x.data.UnitNo)}`.trim(), sv(x.data.Emp).split("~")[0], sv(x.data.FormStatus)].filter(Boolean),
+          changes: x.changes, errors: errText(x.errors),
+        })),
       });
     }
     if (!file.exp) sheets.push(empty("Exp"));
     else if (!fl.Exp) sheets.push({ ...empty("Exp"), present: true, summary: `${file.exp.length} row(s) - left out` });
     else {
       const r = await checkExpUpload(file.exp, { allowAdd: fl.allowAdd, allowUpdate: fl.allowUpdate });
-      sheets.push({ sheet: "Exp", present: true, included: true, todo: r.counts.newLines + r.counts.changed, summary: `${r.counts.newLines} new line(s) in ${r.counts.newDocs} document(s) · ${r.counts.changed} changed · ${r.counts.unchanged} unchanged`, ...errList(r.rows), warnings: r.warnings });
+      sheets.push({ sheet: "Exp", present: true, included: true, todo: r.counts.newLines + r.counts.changed, summary: `${r.counts.newLines} new line(s) in ${r.counts.newDocs} document(s) · ${r.counts.changed} changed · ${r.counts.unchanged} unchanged`, ...errList(r.rows), warnings: r.warnings,
+        details: detailRows(r.rows, (x) => ({
+          row: x.row, kind: x.kind, ref: x.doc || "auto number",
+          info: [fmtD(x.line.payDate), sv(x.line.head), sv(x.line.mode), sv(x.line.rp), x.line.gross === null || x.line.gross === undefined ? "" : `₹${Number(x.line.gross).toLocaleString("en-IN")}`, sv(x.line.bkgId), sv(x.line.emp).split("~")[0]].filter(Boolean),
+          changes: x.changes, errors: errText(x.errors),
+        })) });
     }
     return { ok: true, sheets };
   } catch (e) {

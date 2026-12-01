@@ -3,6 +3,12 @@ import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { allUploadCheckAction, allUploadCommitAction, type AllCommitResult, type AllSheetResult } from "@/app/actions";
 
+const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
+const PILL: Record<string, string> = {
+  new: "bg-emerald-50 text-emerald-700", New: "bg-emerald-50 text-emerald-700", changed: "bg-amber-100 text-amber-800", Change: "bg-amber-100 text-amber-800",
+  Correct: "bg-sky-100 text-sky-800", Exit: "bg-rose-100 text-rose-800", Rejoin: "bg-violet-100 text-violet-800", unchanged: "bg-slate-100 text-slate-600",
+};
+
 export function AllUpload() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [inc, setInc] = useState({ Emp: true, Bkg: true, Exp: true });
@@ -78,6 +84,27 @@ export function AllUpload() {
               {s.errors.map((e) => <div key={e} className="text-xs text-red-700">{e}</div>)}
               {s.badRows > s.errors.length && <div className="text-xs text-red-700">… and {s.badRows - s.errors.length} more</div>}
               {s.warnings.map((w) => <div key={w} className="text-xs text-amber-800">{w}</div>)}
+              {!!s.details?.length && (
+                <div className="mt-2 overflow-x-auto rounded border border-[var(--line)] bg-white">
+                  <table className="table">
+                    <thead><tr><th>Row</th><th></th><th>{s.sheet === "Emp" ? "Employee" : s.sheet === "Bkg" ? "BkgID" : "Document"}</th><th>Details</th><th>What changes / problems</th></tr></thead>
+                    <tbody>
+                      {s.details.map((r) => (
+                        <tr key={r.row} className={r.errors ? "bg-red-50" : ""}>
+                          <td>{r.row}</td>
+                          <td><span className={`pill ${PILL[r.kind] ?? "bg-slate-100"}`}>{r.kind}</span></td>
+                          <td className="whitespace-nowrap">{r.ref}</td>
+                          <td className="max-w-xs whitespace-normal text-xs">{r.info.join(" · ")}</td>
+                          <td className="min-w-[18rem] text-xs">
+                            {r.changes.map((c) => <div key={c.field}><b>{c.field}</b>: {show(c.from)} → <span className="font-medium text-amber-800">{show(c.to)}</span></div>)}
+                            {r.errors && <div className="text-red-700">{r.errors}</div>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           ))}
         </div>
