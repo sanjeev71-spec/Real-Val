@@ -5,6 +5,7 @@ import { CALC_CELL_COLOUR, CALC_COLOUR, EXP_DOWNLOAD_COLUMNS, EXP_GROUP_COL, EXP
 import { sortBkgByDate } from "@/lib/bkgFilter";
 import type { employeesWithCalc } from "@/lib/data";
 import { COMPANY, SEAT_CHARGED } from "@/lib/company";
+import { addEmpActionList } from "@/lib/empActionList";
 
 // One place that builds the Bkg and Exp workbooks, so the Bkg, Exp and Data exceptions downloads always have the same format.
 type Row = Record<string, unknown>;
@@ -148,6 +149,7 @@ export async function empWorkbook(rows: Awaited<ReturnType<typeof employeesWithC
   cols.forEach(([h], i) => { hdr.getCell(i + 1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: derived.has(h) ? CALC_COLOUR : FILL_COLOUR } }; });
   ws.views = [{ state: "frozen", ySplit: 1 }];
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+  addEmpActionList(ws, 1, rows.length + 300); // Action drop-down, with room for new employees added at the bottom
   if (into) return new ArrayBuffer(0);
   const help = wb.addWorksheet("Legend");
   [
@@ -155,7 +157,7 @@ export async function empWorkbook(rows: Awaited<ReturnType<typeof employeesWithC
     ["Light green headings = typed by hand and read on upload (Action, Emp Code, Name, Effective From, Exit Date, Reportees Move To and the Emp details)."],
     ["Light grey headings = derived by the system: Director, history dates (ChangeDateFrom / ChangeDateTo / DOExit-Change), days worked, man-months, seat cost, key."],
     ["One row per history period of each employee. To upload changes, type an Action on the employee's LATEST row (New, Change, Correct, Exit or Rejoin) and edit only the cells that change, then upload the file on Emp > Upload Emp. Rows with a blank Action are reference only."],
-    ["Change = new history row from Effective From (ReportingHead, Branch, Type, RevShare, ExpShare, Status ... change this way). Correct = fix details on the current row (Applicable, Designation, personal details ...). Exit = leaves on Exit Date. New = add a row at the bottom with Emp Code, Name, ReportingHead and DOJ. [clear] empties a cell."],
+    ["Change = new history row from Effective From (ReportingHead, Branch, Type, RevShare, ExpShare, Status ... change this way). Correct = fix details on the current row (Applicable, Designation, personal details ...). Exit = leaves on Exit Date. Rejoin = came back after leaving (Effective From = rejoining date, Exit Date = last day of the earlier stint). Pick the Action from the drop-down in its cell. New = add a row at the bottom with Emp Code, Name, ReportingHead and DOJ. [clear] empties a cell."],
   ].forEach((r) => help.addRow(r));
   help.getRow(2).getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: FILL_COLOUR } };
   help.getRow(3).getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: CALC_COLOUR } };

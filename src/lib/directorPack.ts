@@ -7,6 +7,7 @@ import { codeOf, isoToSerial, num } from "./calc/excel";
 import type { BookingRow } from "./calc/booking";
 import type { employeesWithCalc } from "./data";
 import { FF_LABEL, SEAT_CHARGED, ffOf } from "./company";
+import { addEmpActionList } from "./empActionList";
 
 type ExpRowAny = Record<string, unknown>;
 type EmpRows = Awaited<ReturnType<typeof employeesWithCalc>>;
@@ -264,7 +265,7 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
   ws3.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: eh.length } };
 
   // ---- 4. Employee data with seat cost once charged (every Emp period under this Director). Same layout as the Emp sheet of the Bkg + Exp + Emp file:
-  // a row is applied on upload only when its Action is filled (New / Change / Correct / Exit); blank Action = reference row.
+  // a row is applied on upload only when its Action is filled (New / Change / Correct / Exit / Rejoin, picked from a drop-down); blank Action = reference row.
   const ws4 = wb.addWorksheet("Employee Data");
   const mh = ["Action", "Emp Code", "Name", "Effective From", "Exit Date", "Reportees Move To", "Emp", "ReportingHead", "Director", "Status", "Gender", "Branch", "Type", "RevShare", "ExpShare", "DOJ", "ChangeDateFrom", "ChangeDateTo", "Applicable", "ManMonths", ...(SEAT_CHARGED ? ["SeatCost"] : [])]; // SeatCost only once it is charged
   const calcEmp = new Set(["Director", "ChangeDateFrom", "ChangeDateTo", "ManMonths", "SeatCost"]);
@@ -282,6 +283,7 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
   t4.font = { bold: true }; t4.eachCell((c) => (c.border = { top: { style: "thin" } })); t4.getCell(20).numFmt = "0.00"; t4.getCell(21).numFmt = NUM;
   mh.forEach((_, i) => (ws4.getColumn(i + 1).width = i === 6 || i === 7 || i === 8 || i === 2 || i === 5 ? 26 : 13));
   ws4.views = [{ state: "frozen", xSplit: 1, ySplit: 1 }];
+  addEmpActionList(ws4, 1, mine.length + 1); // Action drop-down on the employee rows (not the Total row)
   ws4.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: mh.length } };
 
   return Buffer.from(await wb.xlsx.writeBuffer());
