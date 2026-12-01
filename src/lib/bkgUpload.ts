@@ -11,6 +11,7 @@ import { BKG_COLUMNS, BKG_INPUT_KEYS, FORM_STATUSES, NEW_BOOKING_DEFAULTS, NUMBE
 import { insertBookings } from "./workflow";
 import { str } from "./calc/excel";
 import { COMPANY } from "./company";
+import { addDropDowns } from "./dropDowns";
 
 // Upload of Bkg: ONE file both adds new bookings and corrects existing ones.
 //  - A row whose BkgID is an existing booking is a CORRECTION of that booking. Blank cells keep the stored value; type [clear] to empty a field.
@@ -184,6 +185,7 @@ export async function bkgTemplateXlsx(): Promise<Buffer> {
   ws.getRow(1).font = { bold: true };
   ws.views = [{ state: "frozen", ySplit: 1 }];
   BKG_TEMPLATE_COLUMNS.forEach((c, i) => (ws.getColumn(i + 1).width = Math.max(12, c.length + 2)));
+  await addDropDowns(ws, BKG_UPLOAD_MAX + 1, { allTyped: true });
 
   const help = wb.addWorksheet("Instructions");
   [

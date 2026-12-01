@@ -8,6 +8,7 @@ import { EXP_FIELDS, buildExpCtx, fieldKey, normalizeExp, normalizeExpDoc, type 
 import { activeModes, expHeadList } from "./data";
 import { str } from "./calc/excel";
 import { CALC_COLOUR, EXP_TEMPLATE_COLUMNS, FILL_COLOUR, colNote, kindOfCol } from "./expLayout";
+import { addDropDowns } from "./dropDowns";
 
 // Upload of Exp lines: ONE file both adds new transactions and corrects existing lines.
 //  - A row whose DocNo is an existing line is a CORRECTION of that line. Blank cells keep the stored value; type [clear] to empty a field.
@@ -202,6 +203,7 @@ export async function expTemplateXlsx(): Promise<Buffer> {
     ws.getColumn(i + 1).width = Math.max(12, c.length + 2);
   });
   ws.views = [{ state: "frozen", ySplit: 1 }];
+  await addDropDowns(ws, EXP_BULK_MAX + 1);
 
   const help = wb.addWorksheet("Instructions");
   [

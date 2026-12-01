@@ -6,6 +6,7 @@ import { sortBkgByDate } from "@/lib/bkgFilter";
 import type { employeesWithCalc } from "@/lib/data";
 import { COMPANY, SEAT_CHARGED } from "@/lib/company";
 import { addEmpActionList } from "@/lib/empActionList";
+import { addDropDowns } from "@/lib/dropDowns";
 
 // One place that builds the Bkg and Exp workbooks, so the Bkg, Exp and Data exceptions downloads always have the same format.
 type Row = Record<string, unknown>;
@@ -47,6 +48,7 @@ export async function bkgWorkbook(rowsAny: Row[], into?: ExcelJS.Workbook, event
   });
   ws.views = [{ state: "frozen", ySplit: 1 }];
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+  await addDropDowns(ws, rows.length + 300);
   if (into) return new ArrayBuffer(0);
 
   const help = wb.addWorksheet("Legend");
@@ -98,6 +100,7 @@ export async function expWorkbook(rowsNewestFirst: Row[], remarks: Map<number, s
     cell.note = colNote(c);
   });
   ws.views = [{ state: "frozen", ySplit: 1, xSplit: 3 }];
+  await addDropDowns(ws, rowsNewestFirst.length + 500);
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: EXP_DOWNLOAD_COLUMNS.length } };
   if (into) return new ArrayBuffer(0);
 
@@ -150,6 +153,7 @@ export async function empWorkbook(rows: Awaited<ReturnType<typeof employeesWithC
   ws.views = [{ state: "frozen", ySplit: 1 }];
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
   addEmpActionList(ws, 1, rows.length + 300); // Action drop-down, with room for new employees added at the bottom
+  await addDropDowns(ws, rows.length + 300);
   if (into) return new ArrayBuffer(0);
   const help = wb.addWorksheet("Legend");
   [

@@ -4,6 +4,7 @@ import { buildEmp, empCtx, type EmpAction, type EmpUploadItem } from "./changes"
 import { CALC_COLOUR, FILL_COLOUR } from "./expLayout";
 import { COMPANY } from "./company";
 import { addEmpActionList } from "./empActionList";
+import { addDropDowns } from "./dropDowns";
 
 // Emp upload: one row = one action on one employee.
 //   New     - add an employee (first history row)          needs Emp Code, Name, ReportingHead, DOJ
@@ -266,6 +267,7 @@ export async function empTemplateXlsx(current: { emp: string; reportingHead: str
   examples.forEach((r) => ws.addRow(EMP_UPLOAD_COLUMNS.map(([h]) => r[h] ?? "")));
   ws.views = [{ state: "frozen", ySplit: 1, xSplit: 2 }];
   addEmpActionList(ws, 1, EMP_UPLOAD_MAX + 1);
+  await addDropDowns(ws, EMP_UPLOAD_MAX + 1);
 
   const help = wb.addWorksheet("Instructions");
   [
