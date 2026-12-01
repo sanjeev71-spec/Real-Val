@@ -307,6 +307,8 @@ export function buildEmp(action: EmpAction, raw: Record<string, unknown>, ctx: E
       checkShare("revShare", f.revShare);
       checkShare("expShare", f.expShare);
       const changed = Object.fromEntries(Object.entries(f).filter(([k, v]) => String((cur as never)[k] ?? "") !== String(v ?? "")));
+      // Inactive on a Change would hide them from the lists while their period stays open (man-months and seat cost keep counting): leaving is an Exit
+      if (String(changed.status ?? "").trim().toLowerCase() === "inactive") e.status = "Inactive ends the employment - use Exit (and Rejoin if they come back), not Change";
       if (!Object.keys(changed).length && !e.effectiveFrom) e.form = "Nothing was changed";
       data = { code: codeOf(cur.emp), emp: cur.emp, periodId: cur.id, effectiveFrom: eff, changes: changed };
     }
