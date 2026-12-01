@@ -102,7 +102,7 @@ export async function bkgUploadCommitAction(form: FormData): Promise<{ ok: boole
     const { name, rows } = await readFile(form, "bkg");
     const res = await checkBkgUpload(rows, bkgOpts(form));
     if (res.rows.some((r) => Object.keys(r.errors).length)) return { ok: false, message: "Some rows have errors - check again." };
-    const r = await ch.requestBkgUpload(user, { fileName: name, creates: res.creates, updates: res.updates });
+    const r = await ch.requestBkgUpload(user, { fileName: name, creates: res.creates, updates: res.updates, newUnits: res.newUnits });
     if (!r.ok) return { ok: false, message: r.message ?? "Could not save." };
     revalidatePath("/", "layout");
     return { ok: true, applied: r.applied ?? false, id: r.id, counts: res.counts };
@@ -406,7 +406,7 @@ export async function bkgEditAction(bkgId: string, data: Record<string, unknown>
     const r = res.rows[0];
     if (Object.keys(r.errors).length) return { ok: false, errors: r.errors, message: "Please fix the highlighted fields: " + Object.entries(r.errors).map(([k, v]) => `${k}: ${v}`).join(" · ") };
     if (!res.updates.length) return { ok: false, message: "Nothing was changed." };
-    const out = await ch.requestBkgUpload(user, { fileName: `Edit of ${b.bkgId} on the form`, creates: [], updates: res.updates });
+    const out = await ch.requestBkgUpload(user, { fileName: `Edit of ${b.bkgId} on the form`, creates: [], updates: res.updates, newUnits: res.newUnits });
     if (!out.ok) return { ok: false, message: out.message ?? "Could not save." };
     revalidatePath("/", "layout");
     return { ok: true, applied: out.applied ?? false, id: out.id };
@@ -554,7 +554,7 @@ export async function allUploadCommitAction(form: FormData): Promise<AllCommitRe
       if (res.rows.some((r) => Object.keys(r.errors).length)) return fail("Bkg", "some rows have errors - check again");
       if (ed.errors.length || (await checkEventDates(ed.items)).errors.length) return fail("Bkg", "some CancelDate / RACloseDate cells have errors - check again");
       if (res.counts.added + res.counts.changed) {
-        const r = await ch.requestBkgUpload(user, { fileName: file.name, creates: res.creates, updates: res.updates });
+        const r = await ch.requestBkgUpload(user, { fileName: file.name, creates: res.creates, updates: res.updates, newUnits: res.newUnits });
         if (!r.ok) return fail("Bkg", r.message ?? "could not save");
         done.push({ sheet: "Bkg", applied: r.applied ?? false, id: r.id, summary: `${res.counts.added} new, ${res.counts.changed} changed` });
       }

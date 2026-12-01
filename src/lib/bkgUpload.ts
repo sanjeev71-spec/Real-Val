@@ -6,7 +6,7 @@ import { getDb, schema as s, type DB } from "./db";
 import { loadMasters } from "./data";
 import { applyLookups, employeeNames, type FormData } from "./masters";
 import { convertBackOffice, isBackOffice } from "./bkgBackOffice";
-import { normalize, validateBooking, type Errors } from "./validate";
+import { NOT_IN_INVENTORY, normalize, validateBooking, type Errors } from "./validate";
 import { BKG_COLUMNS, BKG_INPUT_KEYS, FORM_STATUSES, NEW_BOOKING_DEFAULTS, NUMBER_KEYS, PROPERTY_TYPES, SOLD_STATUSES, SOURCES_OF_LEAD } from "./fields";
 import { insertBookings } from "./workflow";
 import { str } from "./calc/excel";
@@ -25,11 +25,13 @@ export const BKG_TEMPLATE_COLUMNS = BKG_INPUT_KEYS;
 
 export interface BkgChange { field: string; from: unknown; to: unknown }
 export interface BkgUpdate { bkgId: string; changes: BkgChange[] }
-export interface BkgUploadData { fileName: string; creates: FormData[]; updates: BkgUpdate[] }
+/** A unit the upload adds to the project inventory (RealV: a booking may name a unit that is not in the inventory yet). */
+export interface NewUnit { project: string; unitNo: string; area: number | null }
+export interface BkgUploadData { fileName: string; creates: FormData[]; updates: BkgUpdate[]; newUnits?: NewUnit[] }
 export interface BkgUploadRow { row: number; kind: "new" | "changed" | "unchanged"; bkgId: string; data: FormData; changes: BkgChange[]; errors: Errors }
 export interface BkgUploadCounts { added: number; changed: number; unchanged: number }
 export interface BkgUploadOpts { allowAdd: boolean; allowUpdate: boolean }
-export interface BkgUploadCheck { rows: BkgUploadRow[]; warnings: string[]; counts: BkgUploadCounts; creates: FormData[]; updates: BkgUpdate[] }
+export interface BkgUploadCheck { rows: BkgUploadRow[]; warnings: string[]; counts: BkgUploadCounts; creates: FormData[]; updates: BkgUpdate[]; newUnits: NewUnit[] }
 
 const blank = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
 /** A booking value in a form that compares equal when it means the same (blank = blank, 100 = "100.00"). */
@@ -144,11 +146,28 @@ export async function checkBkgUpload(rawIn: Row[], opts: BkgUploadOpts): Promise
     creates.push(d);
   }
   const counts: BkgUploadCounts = { added: creates.length, changed: rows.filter((r) => r.kind === "changed").length, unchanged: rows.filter((r) => r.kind === "unchanged").length };
-  return { rows, warnings, counts, creates, updates };
+  // units not in the inventory: added to it when the upload is applied (not an error any more)
+  const newUnits = new Map<string, NewUnit>();
+  for (const r of rows) {
+    if (r.errors.UnitNo !== NOT_IN_INVENTORY) continue;
+    delete r.errors.UnitNo;
+    const proj = masters.projects.find((p) => p.name.toLowerCase() === str(r.data.Project).toLowerCase());
+    const project = proj?.name ?? str(r.data.Project), unitNo = str(r.data.UnitNo);
+    const k = `${project.toLowerCase()}|${unitNo.toLowerCase()}`;
+    const area = typeof r.data.Area === "number" ? r.data.Area : null;
+    if (!newUnits.has(k)) { newUnits.set(k, { project, unitNo, area }); warnings.push(`Row ${r.row}: unit ${unitNo} is not in the ${project} inventory - it will be added to the inventory${area ? ` (area ${area})` : ""} when this upload is applied.`); }
+  }
+  // a row whose only problem was the unit can now go through
+  for (const r of rows) {
+    if (Object.keys(r.errors).length) continue;
+    if (r.kind === "changed" && !updates.some((u) => u.bkgId === r.bkgId)) updates.push({ bkgId: r.bkgId, changes: r.changes });
+  }
+  return { rows, warnings, counts, creates, updates, newUnits: [...newUnits.values()] };
 }
 
 /** Applies a prepared upload inside a transaction. A booking changed by someone else since the upload was prepared is refused. */
 export async function applyBkgUpload(tx: Tx, d: BkgUploadData, userId: number): Promise<string> {
+  for (const u of d.newUnits ?? []) await tx.insert(s.inventory).values(u).onConflictDoNothing();
   for (const u of d.updates ?? []) {
     const [cur] = await tx.select().from(s.bookings).where(eq(s.bookings.bkgId, u.bkgId));
     if (!cur) throw new Error(`${u.bkgId} no longer exists`);
@@ -158,7 +177,7 @@ export async function applyBkgUpload(tx: Tx, d: BkgUploadData, userId: number): 
     await tx.update(s.bookings).set({ data, updatedAt: new Date() }).where(eq(s.bookings.bkgId, u.bkgId));
   }
   const ids = d.creates?.length ? await insertBookings(tx, d.creates, "bulk", userId) : [];
-  return `${ids.length} new · ${(d.updates ?? []).length} changed`;
+  return `${ids.length} new · ${(d.updates ?? []).length} changed${d.newUnits?.length ? ` · ${d.newUnits.length} unit(s) added to inventory` : ""}`;
 }
 
 /** The one-row upload that a form edit stands for: the form's values, with [clear] where a stored value was emptied. */
@@ -190,7 +209,7 @@ export async function bkgTemplateXlsx(): Promise<Buffer> {
   const help = wb.addWorksheet("Instructions");
   [
     ["TO ADD NEW BOOKINGS: fill rows with a blank BkgID (delete the example row 2 first). Save as .xlsx or CSV (UTF-8)."],
-    [COMPANY.freeUnits ? "Required for a new booking: BkgLoginDate, Emp, Client, Project, FormStatus. UnitNo may be blank, and the same unit may appear on more than one booking." : "Required for a new booking: BkgLoginDate, Emp, Client, Project, UnitNo, FormStatus."],
+    [COMPANY.freeUnits ? "Required for a new booking: BkgLoginDate, Emp, Client, Project, FormStatus. UnitNo may be blank, and the same unit may appear on more than one booking." : "Required for a new booking: BkgLoginDate, Emp, Client, Project, FormStatus (UnitNo may be added later). A UnitNo that is not in the project inventory is added to the inventory (with the row's Area) when the upload is applied."],
     [`BkgID: leave blank to auto-generate (${COMPANY.idExample}...). Type one only to keep an ID from another system.`],
     ["Dates: dd-mm-yyyy or yyyy-mm-dd. BkgMonth defaults to BkgLoginDate."],
     ...(COMPANY.manualMasters ? [["Project MUST exist in the Project Master (Admin > Projects) - a row with any other project is rejected with the reason; add the project there first. Builder and ProjectLocation: leave them blank - they are filled from the Project Master (if you type them they must be the same as in the master, otherwise the row is rejected)."],, ["UnitNo, Area, PaymentPlan, BSPPSF, OtherChargesPSF, DSlab and DSlabType are TYPED in the file - they need not exist in any master. A blank one on a NEW booking is suggested from the Inventory / Price List masters when they have it; otherwise it stays blank. Branch is taken from the Associate's Emp row on the booking date when blank."]] : [["Blank cells of a NEW booking are filled automatically: Builder/ProjectLocation (Project), Area (Inventory), BSPPSF/OtherChargesPSF/PaymentPlan/DSlab/DSlabType (Price List on the booking date), Branch (Associate's Emp row on the booking date)."]]),

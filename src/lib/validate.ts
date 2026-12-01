@@ -51,6 +51,9 @@ function iso(y: number, mo: number, d: number) {
   return dt.toISOString().slice(0, 10);
 }
 
+/** Error text of a unit that is not in the project inventory (an upload adds such a unit to the inventory instead). */
+export const NOT_IN_INVENTORY = "Unit not in inventory for this project";
+
 export interface ValidateOpts {
   mode: "scd" | "bulk";
   /** Units already taken by other rows in the same bulk file. */
@@ -104,7 +107,7 @@ export function validateBooking(d: FormData, m: MasterData, o: ValidateOpts): Er
   if ((manual ? str(d.Project) : proj) && d.UnitNo) {
     const pname = (proj?.name ?? str(d.Project)).toLowerCase();
     const unit = m.inventory.find((u) => u.project.toLowerCase() === pname && u.unitNo === str(d.UnitNo));
-    if (!unit && !manual) e.UnitNo = "Unit not in inventory for this project";
+    if (!unit && !manual) e.UnitNo = NOT_IN_INVENTORY;
     else if (!COMPANY.freeUnits && unit && SOLD_STATUSES.includes(str(d.FormStatus)) && unit.status !== "Available")
       e.UnitNo = `Unit is ${unit.status.toLowerCase()}`;
     const k = `${pname}|${str(d.UnitNo)}`;
