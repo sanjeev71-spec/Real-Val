@@ -24,6 +24,7 @@ export default async function UploadEmpPage() {
           <li><b>Change</b> — a new <b>history row</b> from <b>Effective From</b> (reporting head, branch, type, shares, designation …). The current row closes the day before, so earlier bookings keep the old hierarchy.</li>
           <li><b>Correct</b> — fix details on the current row without a new history row (mobile, PAN, bank, DOJ, designation …).</li>
           <li><b>Exit</b> — the employee leaves on <b>Exit Date</b>; their reportees move one level up from the next day, or to <b>Reportees Move To</b> when filled.</li>
+          <li><b>Rejoin</b> — someone who left and came back under the same Emp Code: <b>Effective From</b> (or DOJ) is the rejoining date. A new history row starts that day (DOJ = rejoining date) and the break is not counted. <b>Exit Date</b> = last day of the earlier stint: if the site still shows them working, it closes that stint and their reportees move as on Exit (one level up, or to <b>Reportees Move To</b>); if they have already left on another date, the stored exit date is corrected. All in one row.</li>
         </ul>
         <p>Blank cells keep the stored value; <code>[clear]</code> empties a field. <b>Colours:</b> green headings are typed by hand and read on upload; the grey reference sheet in the template is only for looking up codes. Up to 300 rows.</p>
         <div className="flex flex-wrap gap-2 pt-1">

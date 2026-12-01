@@ -37,7 +37,7 @@ export default async function AllFilePage() {
         </p>
         <p>
           <b>Emp sheet:</b> it has the Emp download columns plus typed <b>Action</b>, <b>Emp Code</b>, <b>Name</b>, <b>Effective From</b>, <b>Exit Date</b> and <b>Reportees Move To</b> (green).
-          A row is applied only when its <b>Action</b> is filled (New, Change, Correct or Exit, as on Upload Emp; one row per employee, up to 300); rows with a blank Action are reference only.
+          A row is applied only when its <b>Action</b> is filled (New, Change, Correct, Exit or Rejoin, as on Upload Emp; one row per employee, up to 300); rows with a blank Action are reference only.
           Put the Action on the employee&apos;s latest row and edit only the cells that change (cells still holding the stored value are ignored). To add an employee, add a row at the bottom with Action New, Emp Code, Name, ReportingHead and DOJ. If a file adds new employees and also uses them in Bkg or Exp rows, upload the Emp sheet first (tick only Emp), then the rest.
         </p>
       </div>

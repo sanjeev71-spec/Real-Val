@@ -154,7 +154,7 @@ export async function empWorkbook(rows: Awaited<ReturnType<typeof employeesWithC
     ["HOW TO READ THIS FILE"],
     ["Light green headings = typed by hand and read on upload (Action, Emp Code, Name, Effective From, Exit Date, Reportees Move To and the Emp details)."],
     ["Light grey headings = derived by the system: Director, history dates (ChangeDateFrom / ChangeDateTo / DOExit-Change), days worked, man-months, seat cost, key."],
-    ["One row per history period of each employee. To upload changes, type an Action on the employee's LATEST row (New, Change, Correct or Exit) and edit only the cells that change, then upload the file on Emp > Upload Emp. Rows with a blank Action are reference only."],
+    ["One row per history period of each employee. To upload changes, type an Action on the employee's LATEST row (New, Change, Correct, Exit or Rejoin) and edit only the cells that change, then upload the file on Emp > Upload Emp. Rows with a blank Action are reference only."],
     ["Change = new history row from Effective From (ReportingHead, Branch, Type, RevShare, ExpShare, Status ... change this way). Correct = fix details on the current row (Applicable, Designation, personal details ...). Exit = leaves on Exit Date. New = add a row at the bottom with Emp Code, Name, ReportingHead and DOJ. [clear] empties a cell."],
   ].forEach((r) => help.addRow(r));
   help.getRow(2).getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: FILL_COLOUR } };

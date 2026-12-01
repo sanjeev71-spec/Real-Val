@@ -10,6 +10,9 @@ import { COMPANY } from "./company";
 //   Correct - fix details on the current row (no new row)   needs Emp Code + the corrected values
 //   Exit    - employee leaves on Exit Date                  needs Emp Code, Exit Date (reportees move one level up,
 //             or to "Reportees Move To" when given)
+//   Rejoin  - came back after leaving: new stint from the    needs Emp Code, Effective From (or DOJ) = rejoining date;
+//             rejoining date (gap not counted)               Exit Date closes the earlier stint if still open (reportees move
+//                                                            as on Exit) or corrects the stored exit date when it differs
 // Blank cells keep the stored value; [clear] empties a field.
 
 export const EMP_UPLOAD_MAX = 300;
@@ -20,9 +23,9 @@ export const EMP_UPLOAD_COLUMNS: [string, string, string][] = [
   ["Action", "action", "all"],
   ["Emp Code", "code", "all"],
   ["Name", "name", "New"],
-  ["Effective From", "effectiveFrom", "Change"],
-  ["Exit Date", "exitDate", "Exit, Correct"],
-  ["Reportees Move To", "moveTo", "Exit"],
+  ["Effective From", "effectiveFrom", "Change, Rejoin"],
+  ["Exit Date", "exitDate", "Exit, Correct, Rejoin"],
+  ["Reportees Move To", "moveTo", "Exit, Rejoin"],
   ["ReportingHead", "reportingHead", "New, Change"],
   ["Branch", "branch", "New, Change"],
   ["Type", "type", "New, Change"],
@@ -53,8 +56,8 @@ export const EMP_UPLOAD_COLUMNS: [string, string, string][] = [
   ["IFSC", "ifsc", "New, Correct"],
 ];
 
-const ACTIONS: Record<string, EmpAction> = { new: "create", add: "create", change: "change", history: "change", correct: "correct", exit: "exit" };
-const LABEL: Record<EmpAction, string> = { create: "New", change: "Change", correct: "Correct", exit: "Exit" };
+const ACTIONS: Record<string, EmpAction> = { new: "create", add: "create", change: "change", history: "change", correct: "correct", exit: "exit", rejoin: "rejoin", "re-join": "rejoin", rejoined: "rejoin" };
+const LABEL: Record<EmpAction, string> = { create: "New", change: "Change", correct: "Correct", exit: "Exit", rejoin: "Rejoin" };
 const PERIOD_ONLY = new Set(["reportingHead", "branch", "type", "revShare", "expShare", "company", "status"]);
 const CORRECT_OK = new Set(["exitDate", "revShare", "expShare", "designation", "department", "applicable", "seatChargeStart", "remarks", "doj", "gender", "email", "mobile", "dob", "salary", "minSalary", "fatherName", "motherName", "permanentAddress", "currentAddress", "pan", "aadhaar", "bankName", "bankAccount", "ifsc"]);
 const CHANGE_OK = new Set([...PERIOD_ONLY, "designation", "department", "applicable", "seatChargeStart", "remarks"]);
@@ -106,7 +109,7 @@ export async function checkEmpUpload(rawRows: Record<string, unknown>[], rowNos?
     const errors: Record<string, string> = {};
     const action = ACTIONS[String(f.action ?? "").toLowerCase()];
     const code = String(f.code ?? "").trim();
-    if (!action) errors.Action = "Type New, Change, Correct or Exit";
+    if (!action) errors.Action = "Type New, Change, Correct, Exit or Rejoin";
     if (!code) errors["Emp Code"] = "Emp Code is required";
     else if (seen.has(code.toLowerCase())) errors["Emp Code"] = `Same employee also on row ${seen.get(code.toLowerCase())} - one row per employee per upload`;
     else seen.set(code.toLowerCase(), row);
@@ -120,11 +123,15 @@ export async function checkEmpUpload(rawRows: Record<string, unknown>[], rowNos?
       const wrong = Object.keys(f).filter((k) => !["action", "code", "effectiveFrom"].includes(k) && !CHANGE_OK.has(k));
       if (wrong.length) errors.Action = `Change starts a new history row and cannot change ${wrong.map((k) => headingOf[k]).join(", ")} - use Correct for personal details`;
     }
+    if (action === "rejoin") {
+      const wrong = Object.keys(f).filter((k) => !["action", "code", "effectiveFrom", "exitDate", "name"].includes(k) && !CHANGE_OK.has(k) && !CORRECT_OK.has(k));
+      if (wrong.length) errors.Action = `Rejoin cannot use ${wrong.map((k) => headingOf[k]).join(", ")}`;
+    }
 
     let built: ReturnType<typeof buildEmp> | null = null;
     if (action && code && !errors.Action) {
       const raw: Record<string, unknown> = { ...f };
-      if (action === "exit") {
+      if (action === "exit" || action === "rejoin") {
         const cur = ctx.current.find((c) => (c.emp.split("~")[1] ?? "").toLowerCase() === code.toLowerCase());
         if (f.moveTo && cur) {
           const to = String(f.moveTo);
@@ -146,6 +153,13 @@ export async function checkEmpUpload(rawRows: Record<string, unknown>[], rowNos?
         for (const [k, v] of Object.entries(d.changes as Record<string, unknown>)) changes.push({ field: headingOf[k] ?? k, from: show(b[k]), to: v });
       }
       if (action === "correct") for (const [k, v] of Object.entries(d.changes as Record<string, unknown>)) changes.push({ field: headingOf[k] ?? k, from: show(b[k]), to: v });
+      if (action === "rejoin") {
+        if (d.exitDate) changes.push({ field: "Exit Date (earlier stint)", from: "", to: d.exitDate });
+        if (d.correctExit) changes.push({ field: "Exit Date (earlier stint, corrected)", from: show(d.oldExit), to: d.correctExit });
+        for (const r of (d.reassign as { emp: string; newHead: string }[] | undefined) ?? []) changes.push({ field: `Reportee ${r.emp}`, from: show(b.emp), to: r.newHead });
+        changes.push({ field: "Rejoins on = new DOJ", from: show(b.doj), to: d.rejoinDate });
+        for (const [k, v] of Object.entries(d.changes as Record<string, unknown>)) changes.push({ field: headingOf[k] ?? k, from: show(b[k]), to: v });
+      }
       if (action === "exit") {
         changes.push({ field: "Exit Date", from: "", to: d.exitDate });
         for (const r of d.reassign as { emp: string; newHead: string }[]) changes.push({ field: `Reportee ${r.emp}`, from: show(b.emp), to: r.newHead });
@@ -195,7 +209,7 @@ export async function adaptCombinedEmp(rows: Record<string, unknown>[]): Promise
       if (h === "Action" || h === "Emp Code") continue;
       const v = r[h];
       if (blank(v)) continue;
-      if ((kind === "change" || kind === "correct") && cur && !["effectiveFrom", "exitDate", "moveTo", "name"].includes(f) && sameValue((cur as Record<string, unknown>)[f], v)) continue;
+      if ((kind === "change" || kind === "correct" || kind === "rejoin") && cur && !["effectiveFrom", "exitDate", "moveTo", "name"].includes(f) && sameValue((cur as Record<string, unknown>)[f], v)) continue;
       o[h] = v;
     }
     if (kind === "create" && blank(o.Name) && emp) o.Name = emp.split("~")[0];
@@ -246,6 +260,7 @@ export async function empTemplateXlsx(current: { emp: string; reportingHead: str
     { Action: "Change", "Emp Code": "100999", "Effective From": "01-03-2027", ReportingHead: head, Designation: "Sales Manager" },
     { Action: "Correct", "Emp Code": "100999", Mobile: "9811111111", IFSC: "HDFC0001234" },
     { Action: "Exit", "Emp Code": "100999", "Exit Date": "30-06-2027" },
+    { Action: "Rejoin", "Emp Code": "100999", "Effective From": "01-10-2027", Designation: "Sales Manager" },
   ];
   examples.forEach((r) => ws.addRow(EMP_UPLOAD_COLUMNS.map(([h]) => r[h] ?? "")));
   ws.views = [{ state: "frozen", ySplit: 1, xSplit: 2 }];
@@ -253,17 +268,18 @@ export async function empTemplateXlsx(current: { emp: string; reportingHead: str
   const help = wb.addWorksheet("Instructions");
   [
     ["HOW TO USE THIS TEMPLATE"],
-    ["Delete the 4 example rows (rows 2-5) before uploading. One row = one action on one employee; one row per employee per upload. Dates dd-mm-yyyy. Up to 300 rows."],
+    ["Delete the 5 example rows (rows 2-6) before uploading. One row = one action on one employee; one row per employee per upload. Dates dd-mm-yyyy. Up to 300 rows."],
     ["Action = New: adds an employee. Needs Emp Code (new, unique), Name, ReportingHead (Name~Code) and DOJ. The first history row starts on the DOJ."],
     ["Action = Change: starts a NEW HISTORY ROW from 'Effective From' (the current row closes the day before). Fill only what changes: ReportingHead, Branch, Type, RevShare, ExpShare, Designation, Department, Applicable, SeatChargeStart, Company, Status, Remarks. Bookings before that date keep the old hierarchy."],
     ["Action = Correct: fixes details on the CURRENT row without a new history row - personal details (DOJ, Mobile, PAN, Bank ...) and Designation, Department, Applicable, SeatChargeStart, Remarks. RevShare / ExpShare can be corrected here too, on the current row only (earlier history rows keep theirs). Reporting head cannot be corrected this way; use Change. For an employee who has already left, Correct with 'Exit Date' changes the exit date (the end of the last history row); it cannot be before that row's start."],
     ["Action = Exit: the employee leaves on 'Exit Date' (not before the start of their current history row). Everyone reporting to them moves one level up from the next day, or to 'Reportees Move To' (Name~Code) when filled."],
+    ["Action = Rejoin: someone who left and came back under the same Emp Code. 'Effective From' (or DOJ) = the rejoining date: a new history row starts that day with DOJ = rejoining date, and the break is not counted (no man-months, no seat cost). 'Exit Date' = last day of the earlier stint: if the site still shows them working it closes that stint and the people reporting to them move one level up from the next day (or to 'Reportees Move To'); if they have already left and the date differs, the stored exit date is corrected. All in the same row. ReportingHead, Designation etc. are copied from their last row unless you fill new ones."],
     ["Blank cells keep the stored value. To empty a field on purpose type [clear]. RevShare / ExpShare are fractions: 1 = 100%."],
     ["Green headings = typed by hand and read on upload (every column of this template). The 'Current employees' sheet is for reference only (grey = built in) and is not read."],
     [`HR uploads go to the Master for approval as one change; the Master's uploads apply at once. Nothing is saved unless every row passes.`],
   ].forEach((r) => help.addRow(r));
   help.getColumn(1).width = 160;
-  help.getRow(9).getCell(1).fill = fill(FILL_COLOUR);
+  help.getRow(10).getCell(1).fill = fill(FILL_COLOUR);
 
   const ref = wb.addWorksheet("Current employees");
   ref.columns = [

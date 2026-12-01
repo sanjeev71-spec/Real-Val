@@ -174,7 +174,7 @@ export async function expDocAction(action: "create_doc" | "update_doc" | "delete
   if (r.ok) revalidatePath("/", "layout");
   return r;
 }
-export async function empRequestAction(action: "create" | "change" | "correct" | "exit", data: Record<string, unknown>) {
+export async function empRequestAction(action: "create" | "change" | "correct" | "exit" | "rejoin", data: Record<string, unknown>) {
   const user = await requireUser(["hr", "master"]);
   const r = await ch.requestEmp(user, action, data);
   if (r.ok) revalidatePath("/", "layout");

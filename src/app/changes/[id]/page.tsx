@@ -35,7 +35,7 @@ export default async function ChangePage({ params }: { params: Promise<{ id: str
   const bkgUpdates = Array.isArray(d.updates) && cr.entity === "bkg" ? (d.updates as { bkgId: string; changes: { field: string; from: unknown; to: unknown }[] }[]) : [];
   const BKG_COLS = ["BkgLoginDate", "Client", "Project", "UnitNo", "Emp", "FormStatus", "BSPPSF", "Builder"];
   const empItems = cr.entity === "emp" && Array.isArray(d.items) ? (d.items as { row: number; action: string; data: Record<string, unknown> }[]) : [];
-  const EMP_ACTION: Record<string, string> = { create: "New", change: "Change", correct: "Correct", exit: "Exit" };
+  const EMP_ACTION: Record<string, string> = { create: "New", change: "Change", correct: "Correct", exit: "Exit", rejoin: "Rejoin" };
   const pick = (o: Record<string, unknown>) =>
     Object.entries(o)
       .filter(([k, v]) => v !== null && v !== "" && !HIDE.has(k) && k !== "emp" && (canSeePII || !PII.has(k)))
@@ -47,6 +47,7 @@ export default async function ChangePage({ params }: { params: Promise<{ id: str
     if (it.action === "create") return pick(x);
     if (it.action === "change") return `from ${String(x.effectiveFrom)} · ${pick(ch)}`;
     if (it.action === "correct") return pick(ch);
+    if (it.action === "rejoin") return `${x.exitDate ? `exit on ${String(x.exitDate)} · ` : ""}${x.correctExit ? `exit date ${String(x.oldExit)} → ${String(x.correctExit)} · ` : ""}${((x.reassign as { emp: string; newHead: string }[] | undefined) ?? []).map((m) => `${m.emp} → ${m.newHead} · `).join("")}rejoins ${String(x.rejoinDate)}${Object.keys(ch).length ? ` · ${pick(ch)}` : ""}`;
     const moves = (x.reassign as { emp: string; newHead: string }[] | undefined) ?? [];
     return `exit on ${String(x.exitDate)}${moves.length ? ` · reportees: ${moves.map((m) => `${m.emp} → ${m.newHead}`).join(", ")}` : ""}`;
   };

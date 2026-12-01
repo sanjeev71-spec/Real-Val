@@ -28,7 +28,7 @@ const txt = (v: unknown) => (v === null || v === undefined || String(v).trim() =
 
 export const ENTITY_LABEL: Record<string, string> = { exp: "Exp", emp: "Emp", bkg: "Bkg" };
 export const ACTION_LABEL: Record<string, string> = {
-  create: "New entry", update: "Edit", delete: "Delete", create_doc: "New document", update_doc: "Edit document", delete_doc: "Delete document", bulk_upload: "Upload (add / update)", merge_docs: "Merge entries into one document", split_line: "Split a line into its own document", change: "Effective change", correct: "Correct details", exit: "Exit",
+  create: "New entry", update: "Edit", delete: "Delete", create_doc: "New document", update_doc: "Edit document", delete_doc: "Delete document", bulk_upload: "Upload (add / update)", merge_docs: "Merge entries into one document", split_line: "Split a line into its own document", change: "Effective change", correct: "Correct details", exit: "Exit", rejoin: "Rejoin",
 };
 
 // =================================================================== Exp
@@ -240,7 +240,7 @@ async function empRows() {
   return db.select().from(s.employees).orderBy(asc(s.employees.seq));
 }
 
-export type EmpAction = "create" | "change" | "correct" | "exit";
+export type EmpAction = "create" | "change" | "correct" | "exit" | "rejoin";
 type EmpDbRow = typeof s.employees.$inferSelect;
 export interface EmpCtx { rows: EmpDbRow[]; current: EmpDbRow[]; names: Set<string> }
 
@@ -289,7 +289,7 @@ export function buildEmp(action: EmpAction, raw: Record<string, unknown>, ctx: E
     data = { ...f, emp, status: f.status ?? "Active", company: f.company ?? COMPANY.empCompany, applicable: f.applicable ?? "Y" };
   }
 
-  if (action === "change" || action === "correct" || action === "exit") {
+  if (action === "change" || action === "correct" || action === "exit" || action === "rejoin") {
     const code = txt(raw.code);
     const cur = current.find((r) => codeOf(r.emp).toLowerCase() === str(code).toLowerCase());
     if (!cur) return { data: {}, before: null, errors: { code: "Employee not found" }, notFound: true };
@@ -298,7 +298,7 @@ export function buildEmp(action: EmpAction, raw: Record<string, unknown>, ctx: E
       const eff = parseDate(raw.effectiveFrom ?? "");
       if (!isDate(eff)) e.effectiveFrom = "Effective date is required";
       else if (eff! <= cur.changeDateFrom) e.effectiveFrom = `Must be after the current period start (${cur.changeDateFrom})`;
-      else if (cur.changeDateTo && eff! > addDays(cur.changeDateTo, 1)) e.effectiveFrom = "This employee has exited — use New employee to re-join";
+      else if (cur.changeDateTo && eff! > addDays(cur.changeDateTo, 1)) e.effectiveFrom = "This employee has exited — use Rejoin";
       const f = cleanEmpFields(raw, EMP_PERIOD_FIELDS);
       if ("reportingHead" in f) {
         const rhErr = checkRH(f.reportingHead, cur.emp);
@@ -325,7 +325,7 @@ export function buildEmp(action: EmpAction, raw: Record<string, unknown>, ctx: E
       if (older && txt(raw.exitDate)) e.exitDate = "Only the last history row has an exit date";
       if (!older && cur.changeDateTo && raw.exitDate !== undefined) {
         const xd = parseDate(raw.exitDate ?? "");
-        if (!isDate(xd)) e.exitDate = "Exit date is required (use New employee to re-join)";
+        if (!isDate(xd)) e.exitDate = "Exit date is required (use Rejoin for someone who came back)";
         else if (xd! < cur.changeDateFrom) e.exitDate = `Cannot be before the period start (${cur.changeDateFrom})`;
         else if (xd !== cur.changeDateTo) changed.exitDate = xd;
       }
@@ -363,6 +363,53 @@ export function buildEmp(action: EmpAction, raw: Record<string, unknown>, ctx: E
       });
       data = { code: codeOf(cur.emp), emp: cur.emp, periodId: cur.id, exitDate, reassign: plan };
     }
+    if (action === "rejoin") {
+      // someone who left and came back under the same code: a new history row (a new stint) starts on the rejoining date, leaving a gap.
+      // Effective From (or DOJ) = rejoining date. Exit Date = last day of the earlier stint: closes it if the site still shows them working
+      // (their reportees move as on Exit), or corrects the stored exit date when it differs.
+      const eff = txt(raw.effectiveFrom) ? parseDate(raw.effectiveFrom) : null;
+      const dj = txt(raw.doj) ? parseDate(raw.doj) : null;
+      const rejoin = isDate(eff) ? eff : isDate(dj) ? dj : null;
+      if (!rejoin) e.effectiveFrom = "Rejoining date is required (Effective From)";
+      else if (isDate(eff) && isDate(dj) && eff !== dj) e.doj = `DOJ (${dj}) and Effective From (${eff}) differ - both mean the rejoining date`;
+      const xd = txt(raw.exitDate) ? parseDate(raw.exitDate) : null;
+      let lastDay: string | null = cur.changeDateTo;
+      let closeOn: string | null = null;
+      let correctExit: string | null = null;
+      let plan: { emp: string; periodId: number; newHead: string }[] = [];
+      if (txt(raw.exitDate) && !isDate(xd)) e.exitDate = "Exit Date cannot be read";
+      else if (cur.changeDateTo) {
+        // already left: a different Exit Date corrects the stored one (as Correct would), in the same row
+        if (xd && xd !== cur.changeDateTo) {
+          if (xd < cur.changeDateFrom) e.exitDate = `Cannot be before the start of their last history row (${cur.changeDateFrom})`;
+          else lastDay = correctExit = xd;
+        }
+      } else if (!xd) e.exitDate = "Still working on the site - give the last working day of the earlier stint (Exit Date)";
+      else if (xd < cur.changeDateFrom) e.exitDate = `Cannot be before the current period start (${cur.changeDateFrom})`;
+      else {
+        // still working: closed on Exit Date; people reporting to them move from the next day, as on Exit
+        lastDay = closeOn = xd;
+        const reassign = Array.isArray(raw.reassign) ? (raw.reassign as { emp: string; newHead: string }[]) : [];
+        plan = current.filter((r) => r.changeDateTo === null && r.reportingHead === cur.emp && r.emp !== cur.emp).map((r) => {
+          const pick = reassign.find((x) => x.emp === r.emp)?.newHead || cur.reportingHead;
+          if (pick === cur.emp) e[`reassign:${r.emp}`] = "Pick someone other than the person leaving";
+          else if (!names.has(pick)) e[`reassign:${r.emp}`] = "Not found in Emp";
+          return { emp: r.emp, periodId: r.id, newHead: pick };
+        });
+      }
+      if (rejoin && lastDay && rejoin <= addDays(lastDay, 1)) e.effectiveFrom = `Must be after ${addDays(lastDay, 1)} (the day after the exit on ${lastDay}); with no break use Change`;
+      const f = cleanEmpFields(raw, [...EMP_PERIOD_FIELDS, ...EMP_PERSON_FIELDS].filter((k) => k !== "doj"));
+      if ("reportingHead" in f) {
+        const rhErr = checkRH(f.reportingHead, cur.emp);
+        if (rhErr) e.reportingHead = rhErr;
+      }
+      if (f.status && String(f.status).toLowerCase() !== "active") e.status = "A rejoining employee is Active";
+      delete f.status;
+      checkShare("revShare", f.revShare);
+      checkShare("expShare", f.expShare);
+      const changed = Object.fromEntries(Object.entries(f).filter(([k, v]) => String((cur as never)[k] ?? "") !== String(v ?? "")));
+      data = { code: codeOf(cur.emp), emp: cur.emp, periodId: cur.id, rejoinDate: rejoin, ...(closeOn ? { exitDate: closeOn, reassign: plan } : {}), ...(correctExit ? { correctExit, oldExit: cur.changeDateTo } : {}), changes: changed };
+    }
   }
   return { data, before, errors: e };
 }
@@ -381,22 +428,22 @@ export async function requestEmpUpload(user: User, fileName: string, items: EmpU
 
 export function empUploadCounts(items: EmpUploadItem[] = []) {
   const n = (a: string) => items.filter((i) => i.action === a).length;
-  return `${n("create")} new employee(s), ${n("change")} history change(s), ${n("correct")} correction(s), ${n("exit")} exit(s)`;
+  return `${n("create")} new employee(s), ${n("change")} history change(s), ${n("correct")} correction(s), ${n("exit")} exit(s)${n("rejoin") ? `, ${n("rejoin")} rejoin(s)` : ""}`;
 }
 
-/** Applies upload rows in a safe order: new employees, then changes and corrections, then exits. */
+/** Applies upload rows in a safe order: new employees, then changes and corrections, then exits, then rejoins. */
 async function applyEmpUpload(tx: Tx, d: { items: EmpUploadItem[] }): Promise<string> {
-  const order: Record<string, number> = { create: 0, change: 1, correct: 1, exit: 2 };
+  const order: Record<string, number> = { create: 0, change: 1, correct: 1, exit: 2, rejoin: 3 };
   const items = [...d.items].sort((a, b) => order[a.action] - order[b.action] || a.row - b.row);
   for (const it of items) {
-    if (it.action === "exit") {
+    if (it.action === "exit" || (it.action === "rejoin" && it.data.exitDate)) {
       // a reportee may have got a new period earlier in this file: move whoever still reports to the leaver, using their open period now
       const plan: { emp: string; periodId: number; newHead: string }[] = [];
       for (const r of (it.data.reassign as { emp: string; newHead: string }[]) ?? []) {
         const [open] = await tx.select().from(s.employees).where(and(eq(s.employees.emp, r.emp), sql`${s.employees.changeDateTo} is null`));
         if (open && open.reportingHead === it.data.emp) plan.push({ emp: r.emp, periodId: open.id, newHead: r.newHead });
       }
-      await applyEmpAction(tx, "exit", { ...it.data, reassign: plan });
+      await applyEmpAction(tx, it.action, { ...it.data, reassign: plan });
     } else await applyEmpAction(tx, it.action, it.data);
   }
   return `${d.items.length} row(s)`;
@@ -479,6 +526,22 @@ async function applyEmpAction(tx: Tx, action: string, d: Record<string, unknown>
     if (!cur || cur.changeDateTo !== null) throw new Error("This employee has already exited");
     await tx.update(s.employees).set({ changeDateTo: exitDate, exitDate, status: "Inactive" }).where(eq(s.employees.id, cur.id));
     for (const r of d.reassign as { periodId: number; newHead: string }[]) await splitPeriod(tx, r.periodId, exitDate, { reportingHead: r.newHead });
+    return String(d.emp);
+  }
+  if (action === "rejoin") {
+    const [cur] = await tx.select().from(s.employees).where(eq(s.employees.id, d.periodId as number));
+    if (!cur) throw new Error("Employee period no longer exists");
+    const rejoinDate = d.rejoinDate as string;
+    if (d.exitDate) {
+      if (cur.changeDateTo !== null) throw new Error(`${cur.emp} has already exited`);
+      const exitDate = d.exitDate as string;
+      await tx.update(s.employees).set({ changeDateTo: exitDate, exitDate, status: "Inactive" }).where(eq(s.employees.id, cur.id));
+      for (const r of (d.reassign as { periodId: number; newHead: string }[] | undefined) ?? []) await splitPeriod(tx, r.periodId, exitDate, { reportingHead: r.newHead });
+    } else if (cur.changeDateTo === null) throw new Error(`${cur.emp} has not left - give the Exit Date of the earlier stint`);
+    else if (d.correctExit) await tx.update(s.employees).set({ changeDateTo: d.correctExit as string, exitDate: d.correctExit as string }).where(eq(s.employees.id, cur.id));
+    const { id: _id, seq: _seq, ...copy } = cur;
+    // the new stint: DOJ = rejoining date (seat-charge exemption and DaysWorked count from it); the gap is not charged
+    await tx.insert(s.employees).values({ ...copy, ...(d.changes as Record<string, unknown>), status: "Active", doj: rejoinDate, seq: await nextSeq(tx), changeDateFrom: rejoinDate, changeDateTo: null, exitDate: null } as never);
     return String(d.emp);
   }
   throw new Error(`Unknown action ${action}`);
@@ -860,7 +923,7 @@ function summary(entity: string, action: string, d: Record<string, unknown>) {
   }
   if (entity === "exp")
     return `${ACTION_LABEL[action]} — ${esc(d.head)} · ${esc(d.mode)} · ${esc(d.rp)} ₹${esc(d.gross)} · ${esc(d.bkgId ?? "")} ${esc(d.emp)} · ${esc(d.payDate)}`;
-  return `${ACTION_LABEL[action]} — ${esc(d.emp)}${d.effectiveFrom ? ` from ${esc(d.effectiveFrom)}` : ""}${d.exitDate ? ` exit on ${esc(d.exitDate)}` : ""}`;
+  return `${ACTION_LABEL[action]} — ${esc(d.emp)}${d.effectiveFrom ? ` from ${esc(d.effectiveFrom)}` : ""}${d.exitDate ? ` exit on ${esc(d.exitDate)}` : ""}${d.rejoinDate ? ` rejoins ${esc(d.rejoinDate)}` : ""}`;
 }
 
 async function notifyMaster(id: number, entity: string, action: string, who: string, d: Record<string, unknown>, what: string) {

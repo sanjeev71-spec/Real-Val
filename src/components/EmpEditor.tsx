@@ -6,7 +6,7 @@ import { CORRECT_FIELDS, PERIOD_FIELDS, PERSON_FIELDS, SHARED_PERSON_FIELDS, typ
 import { COMPANY } from "../lib/company";
 
 type Val = string | number | null;
-type Mode = "create" | "change" | "correct" | "exit";
+type Mode = "create" | "change" | "correct" | "exit" | "rejoin";
 
 export function EmpEditor(p: {
   mode: Mode;
@@ -23,6 +23,7 @@ export function EmpEditor(p: {
     p.mode === "create" ? { type: "Sales", applicable: "Y", company: COMPANY.empCompany, status: "Active", doj: today } : { ...(p.current ?? {}) };
   if (p.mode === "change") init.effectiveFrom = today;
   if (p.mode === "exit") init.exitDate = today;
+  if (p.mode === "rejoin") { init.effectiveFrom = today; delete init.doj; init.exitDate = (p.current?.changeDateTo ?? null) as Val; init.status = "Active"; }
   if (p.mode === "correct" && p.exitEditable) init.exitDate = (p.current?.changeDateTo ?? p.current?.exitDate ?? null) as Val;
   const [d, setD] = useState<Record<string, Val>>(init);
   const [reassign, setReassign] = useState<Record<string, string>>(
@@ -36,6 +37,7 @@ export function EmpEditor(p: {
   const fields: EmpField[] =
     p.mode === "create" ? [...PERIOD_FIELDS.filter((f) => f.key !== "status"), ...PERSON_FIELDS]
     : p.mode === "change" ? PERIOD_FIELDS
+    : p.mode === "rejoin" ? PERIOD_FIELDS.filter((f) => f.key !== "status")
     : p.mode === "correct" ? [...(p.periodOnly ? CORRECT_FIELDS.filter((f) => !SHARED_PERSON_FIELDS.includes(f.key as never)) : CORRECT_FIELDS), ...(p.exitEditable ? [{ key: "exitDate", label: "Exit date", type: "date" as const, hint: "Last working day. Must not be before the start of this period." }] : [])]
     : [];
 
@@ -44,6 +46,7 @@ export function EmpEditor(p: {
     const payload: Record<string, unknown> = { ...d };
     if (p.mode !== "create") payload.code = String(p.current?.emp ?? "").split("~")[1];
     if (p.mode === "correct") payload.periodId = p.current?.id;
+    if (p.mode === "rejoin") { delete payload.doj; delete payload.status; }
     if (p.mode === "exit") payload.reassign = Object.entries(reassign).map(([emp, newHead]) => ({ emp, newHead }));
     start(async () => {
       const r = await empRequestAction(p.mode, payload);
@@ -79,6 +82,16 @@ export function EmpEditor(p: {
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <Field k="effectiveFrom" label="New values apply from" req errors={errors}><Input k="effectiveFrom" type="date" d={d} set={set} /></Field>
             <p className="text-sm text-[var(--muted)] md:col-span-2">The current period closes the day before; bookings before this date keep the old hierarchy.</p>
+          </div>
+        </section>
+      )}
+      {p.mode === "rejoin" && (
+        <section className="card">
+          <h2 className="h2">Rejoining date</h2>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <Field k="exitDate" label="Left on (earlier stint)" errors={errors}><Input k="exitDate" type="date" d={d} set={set} /></Field>
+            <Field k="effectiveFrom" label="Rejoins on (new DOJ)" req errors={errors}><Input k="effectiveFrom" type="date" d={d} set={set} /></Field>
+            <p className="text-sm text-[var(--muted)]">A new history row starts on the rejoining date with DOJ = that date. The break is not counted (no man-months, no seat cost). If the stored exit date ({String(p.current?.changeDateTo ?? "").split("-").reverse().join("-")}) is wrong, change "Left on" and it is corrected at the same time. Change below only what is different from the last row.</p>
           </div>
         </section>
       )}

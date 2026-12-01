@@ -5,7 +5,7 @@ import { empUploadCheckAction, empUploadCommitAction } from "@/app/actions";
 import type { EmpUploadRow } from "@/lib/empUpload";
 
 const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
-const PILL: Record<string, string> = { New: "bg-emerald-50 text-emerald-700", Change: "bg-amber-100 text-amber-800", Correct: "bg-sky-100 text-sky-800", Exit: "bg-rose-100 text-rose-800" };
+const PILL: Record<string, string> = { New: "bg-emerald-50 text-emerald-700", Change: "bg-amber-100 text-amber-800", Correct: "bg-sky-100 text-sky-800", Exit: "bg-rose-100 text-rose-800", Rejoin: "bg-violet-100 text-violet-800" };
 
 export function EmpUploadForm({ isMaster }: { isMaster: boolean }) {
   const fileRef = useRef<HTMLInputElement>(null);

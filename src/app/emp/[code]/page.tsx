@@ -14,6 +14,7 @@ const TABS = [
   ["change", "Effective change"],
   ["correct", "Correct details"],
   ["exit", "Exit"],
+  ["rejoin", "Rejoin"],
 ] as const;
 
 export default async function EmpPage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ tab?: string; period?: string }> }) {
@@ -38,7 +39,7 @@ export default async function EmpPage({ params, searchParams }: { params: Promis
         <span className={`pill ${exited ? "bg-slate-200" : "bg-green-100 text-green-800"}`}>{exited ? `Left ${fmtDate(cur.changeDateTo)}` : "Active"}</span>
       </div>
       <nav className="flex flex-wrap gap-2">
-        {TABS.filter(([t]) => !exited || t === "" || t === "correct").map(([t, label]) => (
+        {TABS.filter(([t]) => (exited ? t === "" || t === "correct" || t === "rejoin" : t !== "rejoin")).map(([t, label]) => (
           <Link key={t} className={`btn ${tab === t ? "btn-primary" : ""}`} href={`/emp/${encodeURIComponent(code)}${t ? `?tab=${t}` : ""}`}>{label}</Link>
         ))}
       </nav>
@@ -94,6 +95,7 @@ export default async function EmpPage({ params, searchParams }: { params: Promis
         </>
       )}
       {tab === "exit" && !exited && <EmpEditor mode="exit" role={user.role} employees={names} current={current as never} reportees={reportees} />}
+      {tab === "rejoin" && exited && <EmpEditor mode="rejoin" role={user.role} employees={names} current={current as never} />}
     </div>
   );
 }
