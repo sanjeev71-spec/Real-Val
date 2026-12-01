@@ -1,6 +1,5 @@
 import { requireUser } from "@/lib/auth";
 import { AllUpload } from "@/components/AllUpload";
-import { todayIso } from "@/lib/data";
 import { dataFileName } from "@/lib/excelExport";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +17,8 @@ export default async function AllFilePage() {
         </p>
         <form method="get" action="/api/export/all" className="flex flex-wrap items-end gap-3">
           <div><label className="label" htmlFor="bf">Bkg from BkgMonth (blank = all)</label><input id="bf" name="bf" type="date" className="input" /></div>
-          <div><label className="label" htmlFor="ef">Exp from PayDate (blank = all)</label><input id="ef" name="ef" type="date" className="input" defaultValue="2023-01-01" /></div>
-          <div><label className="label" htmlFor="et">Exp to PayDate (blank = all)</label><input id="et" name="et" type="date" className="input" defaultValue={todayIso()} /></div>
+          <div><label className="label" htmlFor="ef">Exp from PayDate (blank = all)</label><input id="ef" name="ef" type="date" className="input" /></div>
+          <div><label className="label" htmlFor="et">Exp to PayDate (blank = all)</label><input id="et" name="et" type="date" className="input" /></div>
           <button className="btn btn-primary">Download {dataFileName()}.xlsx</button>
         </form>
         <p className="text-xs text-[var(--muted)]">The full file is large (about 6 MB) and takes up to a minute to build. If the download does not complete, narrow the dates to get a smaller file. Emp holds personal data: the file is for Master only.</p>
