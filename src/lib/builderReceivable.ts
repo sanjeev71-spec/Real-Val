@@ -5,7 +5,7 @@ import { SOLD_STATUSES } from "./fields";
 // Builder receivable: what the company has earned from each builder (Live and Not Live bookings), what has come in and what is still due.
 // Builder -> Project -> Booking, with subtotals. The figures are the Bkg columns (PendDue = revenue earned on the RA basis - everything received).
 
-export const BR_FIELDS = ["coRev", "earned", "recd", "pend", "fut", "billed", "billOS", "over"] as const;
+export const BR_FIELDS = ["coRev", "earned", "fromClient", "builderPaid", "comm", "noc", "billRecd", "pend", "fut", "billed", "billOS", "over"] as const;
 export type BrField = (typeof BR_FIELDS)[number];
 export type BrTotals = Record<BrField, number>;
 export interface BrRow extends BrTotals {
@@ -21,7 +21,9 @@ export interface BrFilter { builder?: string; project?: string; director?: strin
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
 const t = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
-const zero = (): BrTotals => ({ coRev: 0, earned: 0, recd: 0, pend: 0, fut: 0, billed: 0, billOS: 0, over: 0 });
+const zero = (): BrTotals => ({ coRev: 0, earned: 0, fromClient: 0, builderPaid: 0, comm: 0, noc: 0, billRecd: 0, pend: 0, fut: 0, billed: 0, billOS: 0, over: 0 });
+/** Builder Paid and Over-received are held as negatives; the report shows them as positive amounts. */
+const pos = (v: unknown) => { const x = n(v); return x === 0 ? 0 : -x; };
 const add = (a: BrTotals, b: BrTotals) => { for (const k of BR_FIELDS) a[k] += b[k]; };
 const same = (a: string, b?: string) => !b || a.toLowerCase() === b.trim().toLowerCase();
 
@@ -41,7 +43,7 @@ export async function builderReceivable(f: BrFilter = {}): Promise<BrReport> {
     const row: BrRow = {
       bkgId: t(r.BkgID) || "(no BkgID)", client: t(r.Client), unit: t(r.UnitNo), director: director.split("~")[0], status: t(r.FormStatus),
       rcra: t(r["RC/RA"]), raPct: n(r["RA%"]),
-      coRev: n(r.CoRev), earned: n(r.CoRevRA), recd: n(r.TotRecd), pend: n(r.PendDue), fut: n(r.FutDue), billed: n(r.BillGSTTDS), billOS: n(r.BillOS), over: n(r.OverRecd),
+      coRev: n(r.CoRev), earned: n(r.CoRevRA), fromClient: n(r.RecdFromClient), builderPaid: pos(r.BuilderDep), comm: n(r.CommRecd), noc: n(r.RecdNOC), billRecd: n(r.CommBilled), pend: n(r.PendDue), fut: n(r.FutDue), billed: n(r.BillGSTTDS), billOS: n(r.BillOS), over: pos(r.OverRecd),
     };
     if (pendingOnly && row.pend < 0.5 && row.billOS < 0.5) continue;
     const projects = byBuilder.get(builder) ?? new Map<string, BrRow[]>();
@@ -67,6 +69,6 @@ export async function builderReceivable(f: BrFilter = {}): Promise<BrReport> {
 }
 
 export const BR_COLUMNS: [BrField, string][] = [
-  ["coRev", "Company revenue"], ["earned", "Earned (RA basis)"], ["recd", "Received"], ["pend", "Pending due"], ["fut", "Future due"],
+  ["coRev", "Company revenue"], ["earned", "Earned (RA basis)"], ["fromClient", "Client money"], ["builderPaid", "Builder paid"], ["comm", "Brokerage recd"], ["noc", "NOC recd"], ["billRecd", "Billing recd"], ["pend", "Pending due"], ["fut", "Future due"],
   ["billed", "Billed (net)"], ["billOS", "Billed outstanding"], ["over", "Over-received"],
 ];

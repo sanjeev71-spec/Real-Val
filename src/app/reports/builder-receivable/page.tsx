@@ -23,7 +23,7 @@ export default async function BuilderReceivablePage({ searchParams }: { searchPa
           <h1 className="h1">Builder receivable</h1>
           <p className="text-sm text-[var(--muted)]">
             Commission / brokerage earned from each builder on Live and Not Live bookings, what has been received and what is still due: <b>Builder → Project → Booking</b>.
-            <b> Earned</b> is the revenue that has become payable on the RA basis; <b>Pending due</b> = Earned − Received (client money, builder deposit, brokerage, NOC and billing receipts);
+            <b> Earned</b> is the revenue that has become payable on the RA basis; <b>Pending due</b> = Earned − what has come in (Client money, Brokerage, NOC and Billing receipts, less Builder paid, which is shown as a positive amount);
             <b> Future due</b> is the rest, payable as RA moves up; <b>Billed outstanding</b> = billed to the builder (net of GST / TDS) and not yet paid. Cancelled bookings are left out.
           </p>
         </div>

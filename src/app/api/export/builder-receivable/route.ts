@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   const ws = wb.addWorksheet("Builder receivable");
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   ws.addRow([`${COMPANY.key === "trpl" ? "TRPL" : "RealV"} - Builder receivable as on ${today}`]).font = { bold: true, size: 13 };
-  ws.addRow([`Live and Not Live bookings. Earned = revenue payable on the RA basis; Pending due = Earned - Received; Billed outstanding = billed (net of GST/TDS) not yet paid.${(sp.get("show") ?? "pending") !== "all" ? " Only bookings with something due." : ""}`]);
+  ws.addRow([`Live and Not Live bookings. Earned = revenue payable on the RA basis; Pending due = Earned - receipts (Client money, Brokerage, NOC, Billing; less Builder paid, shown positive); Billed outstanding = billed (net of GST/TDS) not yet paid.${(sp.get("show") ?? "pending") !== "all" ? " Only bookings with something due." : ""}`]);
   ws.addRow([]);
   const head = ws.addRow(["Builder / Project / Booking", "Client", "Unit", "Director", "Status", "RC / RA", "RA %", ...BR_COLUMNS.map(([, h]) => h)]);
   head.font = { bold: true };

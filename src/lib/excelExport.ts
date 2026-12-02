@@ -33,6 +33,8 @@ export async function bkgWorkbook(rowsAny: Row[], into?: ExcelJS.Workbook, event
       if (c === "CancelDate") return [c, asDate(ev?.cancel?.date)];
       if (c === "RACloseDate") return [c, asDate(ev?.raClose?.date)];
       const v = r[c];
+      // BuilderDep (Builder Paid) and OverRecd are held as negatives; the downloads show them as positive amounts
+      if ((c === "BuilderDep" || c === "OverRecd") && typeof v === "number") return [c, v === 0 ? 0 : -v];
       return [c, DATE_KEYS.has(c) ? asDate(v) : v ?? null];
     })));
   }
