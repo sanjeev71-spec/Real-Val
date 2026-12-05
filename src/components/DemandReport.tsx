@@ -35,6 +35,8 @@ export function DemandReport({ rows }: { rows: DemandRow[] }) {
   const [tab, setTab] = useState<Tab>("due");
   const [q, setQ] = useState<Record<string, string>>({});
   const [fs, setFs] = useState(""); // FormStatus filter (exact)
+  const directors = useMemo(() => [...new Set(rows.filter((r) => r.status !== "cancelled" && r.Director).map((r) => r.Director))].sort((a, b) => a.localeCompare(b)), [rows]);
+  const [dir, setDir] = useState("");
 
   const counts = useMemo(() => Object.fromEntries(TABS.map(([t]) => [t, rows.filter((r) => inTab(r, t)).length])) as Record<Tab, number>, [rows]);
 
@@ -94,6 +96,19 @@ export function DemandReport({ rows }: { rows: DemandRow[] }) {
           </button>
         ))}
         <button className="btn ml-auto" onClick={downloadCsv}>Download this view (.csv)</button>
+      </div>
+
+      <div className="card flex flex-wrap items-end gap-3">
+        <div>
+          <label className="label" htmlFor="d-dir">Director-wise demand file (.xlsx)</label>
+          <select id="d-dir" className="input min-w-52" value={dir} onChange={(e) => setDir(e.target.value)}>
+            <option value="">— choose a Director —</option>
+            {directors.map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+        </div>
+        <a className={`btn btn-primary ${dir ? "" : "pointer-events-none opacity-50"}`} href={dir ? `/api/export/demand-director?d=${encodeURIComponent(dir)}` : undefined}>Download</a>
+        {directors.length > 1 && <a className="btn" href="/api/export/demand-director?d=all">All Directors (.zip, a file each)</a>}
+        <p className="w-full text-xs text-[var(--muted)]">Live bookings, then Not Live, each with a total: BrokerName, Client, BkgLoginDate, Area, Cost + GST (Adjusted), 1st Demand Amt (40%) incl. GST, ChqAmt Recd, 1st Net Demand Including GST and Delay Days. Cancelled bookings are left out.</p>
       </div>
 
       <SearchBoxes fields={SEARCH as [string, string][]} q={q} setQ={setQ} onClear={() => setFs("")} active={!!fs}>
