@@ -69,7 +69,9 @@ export function computeDemand(
   const P = E === null ? null : E + FIRST_DEMAND_DAYS;
   const Q = M * 0.4;
   const R = O / GST_FACTOR;
-  const S = M === 0 ? 0 : Math.min(Q - R, H * F);
+  const SPD = N(b.SPD as number); // received as SPD (Bkg)
+  // Agreement revised offset: no more than what is left of the 1st demand, the Agreement revised amount, and the SPD actually received
+  const S = M === 0 ? 0 : Math.min(Q - R, H * F, Math.max(0, SPD));
   const T = M === 0 ? 0 : Q - R - S;
   const Z = M * 0.3;
   const AA = H * F - S;
@@ -105,7 +107,7 @@ export function computeDemand(
     FirstNetDemandGST: T * GST_FACTOR,
     DelayDays: T > 0 && P !== null ? Math.max(0, opts.today - P) : 0,
     BBAStatus: str(b["BBA Status"]),
-    SPD: N(b.SPD as number), // received as SPD (Bkg)
+    SPD, // received as SPD (Bkg)
     ExpectedSPD: F * H,
     spdMismatch: str(b["BBA Status"]).trim().toLowerCase() === "bba done" && Math.abs(N(b.SPD as number) - F * H) > SPD_TOLERANCE,
     SecondDueDate: opts.structureDate,

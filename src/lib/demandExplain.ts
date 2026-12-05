@@ -87,7 +87,7 @@ export function explainFigure(col: string, r: DemandRow, d: DdDetail | undefined
     { label: "Cost (Adjusted)", how: "see Cost + GST", value: M },
     { label: "1st demand (ex GST)", how: "40% of Cost (Adjusted)", value: Q, gap: true },
     { label: "less cheques received, ex GST", how: `ChqAmt ${Math.round(O).toLocaleString("en-IN")} ÷ ${GST_FACTOR}`, value: -R },
-    { label: "less Agreement revised offset", how: `smaller of (40% − cheques ex GST) and Area × AgreementRevisedPSF (${Math.round(H * A).toLocaleString("en-IN")}); the Agreement revised amount is set off against the 1st demand`, value: -S },
+    { label: "less Agreement revised offset", how: `smallest of (40% − cheques ex GST) = ${Math.round(Q - R).toLocaleString("en-IN")}, Area × AgreementRevisedPSF = ${Math.round(H * A).toLocaleString("en-IN")} and SPD received (Bkg SPD) = ${Math.round(Math.max(0, r.SPD)).toLocaleString("en-IN")}`, value: -S },
     { label: "1st net demand (ex GST)", how: "what is left of the 1st demand", value: T, strong: true },
     { label: "1st Net Demand Including GST", how: `× ${GST_FACTOR}`, value: r.FirstNetDemandGST, strong: true },
   ];
