@@ -11,6 +11,7 @@ export const SPD_TOLERANCE = 100;
 export interface DemandRow {
   BkgID: string;
   Director: string;
+  DirectorCode: string; // lower-case code of Name~Code
   Builder: string;
   Project: string;
   Client: string;
@@ -78,6 +79,7 @@ export function computeDemand(
   return {
     BkgID: str(b.BkgID),
     Director: nameOnly(b.Director),
+    DirectorCode: (str(b.Director).split("~")[1] ?? "").trim().toLowerCase(),
     Builder: str(b.Builder),
     Project: str(b.Project),
     Client: str(b.Client),
