@@ -91,14 +91,14 @@ export function computeBooking(input: BookingInput, ctx: CalcContext): BookingRo
       : v("PLCPSF") + v("IFMSPSF") + v("PowerBackupPSF") + v("SinkingFundClubPSF") + v("OtherChargesPSF");
   const tcPsf = netBsp + totalCharges;
   const tcAmt = Area * tcPsf;
-  const gst = typeof input.GST === "number" ? input.GST : tcAmt * GST_RATE;
+  const gstTyped = typeof input.GST === "number"; // GST itself is worked out below, once the SPD received is known
   Object.assign(r, {
     NetBSPPSF: netBsp,
     TotalChargesPSF: totalCharges,
     TotalCostPSF: tcPsf,
     TotalCostAmt: tcAmt,
-    GST: gst,
-    TCWithGST: tcAmt + gst,
+    GST: 0,
+    TCWithGST: 0,
   });
 
   // ---- director
@@ -129,6 +129,12 @@ export function computeBooking(input: BookingInput, ctx: CalcContext): BookingRo
   const notChq = (e: ExpRow) => !eq(e.mode, "Chq");
   const any = () => true;
   const spd = sumHeads(["Recd From Client", "Form Revised"], notChq);
+  // GST: on the price before the revisions, less the higher of the revised amount (Area x (FormRevisedPSF + AgreementRevisedPSF)) and the SPD received.
+  // Ideally the two are equal; when more SPD is received than revised, the GST base comes down by the difference.
+  const revisedAmt = Area * (v("FormRevisedPSF") + v("AgreementRevisedPSF"));
+  const gstBase = Math.max(0, tcAmt + revisedAmt - Math.max(revisedAmt, spd));
+  const gst = gstTyped ? (input.GST as number) : gstBase * GST_RATE;
+  Object.assign(r, { GST: gst, TCWithGST: tcAmt + gst });
   let chq = 0;
   for (const e of mine) if (eq(e.mode, "Chq") && eq(e.head, "Recd From Client")) chq += signed(e);
   chq = round(chq, 0); // Excel rounds the booking's cheque total

@@ -16,6 +16,10 @@ export interface DdDetail {
   chargesPsf: number;
   tcPsf: number;
   tcAmt: number;
+  /** Area x (FormRevisedPSF + AgreementRevisedPSF) and the SPD received; GST is on Total cost + revised - the higher of the two. */
+  revisedAmt: number;
+  spd: number;
+  gstBase: number;
   gst: number;
   gstTyped: boolean;
   cheques: { date: string | null; no: string; bank: string; note: string; rp: string; amount: number }[];
@@ -40,11 +44,13 @@ export function buildDdDetails(bookings: Record<string, unknown>[], exps: Record
     const tcAmt = n(b.TotalCostAmt), gst = n(b.GST);
     const charges = CHARGE_PARTS.map(([k, l]): [string, number] => [l, n(b[k])]).filter(([, v]) => v !== 0);
     const chargesPsf = n(b.TotalChargesPSF);
+    const revisedAmt = n(b.Area) * (n(b.FormRevisedPSF) + n(b.AgreementRevisedPSF)), spd = n(b.SPD);
+    const gstBase = Math.max(0, tcAmt + revisedAmt - Math.max(revisedAmt, spd));
     out[id.toUpperCase()] = {
       unit: s(b.UnitNo), builder: s(b.Builder), formStatus: s(b.FormStatus), bba: s(b["BBA Status"]),
       bsp: BSP_PARTS.map(([k, l, sg]): [string, number, 1 | -1] => [l, n(b[k]), sg]).filter(([l, v]) => v !== 0 || l === "BSP"),
       charges, chargesTyped: Math.abs(charges.reduce((t, [, v]) => t + v, 0) - chargesPsf) > 0.005,
-      netBsp: n(b.NetBSPPSF), chargesPsf, tcPsf: n(b.TotalCostPSF), tcAmt, gst, gstTyped: Math.abs(gst - tcAmt * COMPANY.gstRate) > 1,
+      netBsp: n(b.NetBSPPSF), chargesPsf, tcPsf: n(b.TotalCostPSF), tcAmt, revisedAmt, spd, gstBase, gst, gstTyped: Math.abs(gst - gstBase * COMPANY.gstRate) > 1,
       cheques: [],
     };
   }
@@ -81,13 +87,18 @@ export function explainFigure(col: string, r: DemandRow, d: DdDetail | undefined
     { label: "Total cost", how: "Area × total cost per sq ft (Bkg TotalCostAmt)", value: K, strong: true, gap: true },
     { label: "add back Agreement revised", how: `Area × AgreementRevisedPSF = ${A} × ${H}`, value: H * A },
     { label: "Cost (Adjusted)", how: "Total cost + Agreement revised (cost before the Agreement revised deduction)", value: M, strong: true },
-    { label: "GST", how: d?.gstTyped ? "typed on the booking (Bkg GST)" : `${pct(COMPANY.gstRate)} of Total cost (Bkg GST)`, value: L },
+    ...(d && !d.gstTyped ? [
+      { label: "Revised amount", how: `Area × (FormRevisedPSF + AgreementRevisedPSF)`, value: d.revisedAmt, gap: true } as ExLine,
+      { label: "SPD received", how: "Bkg SPD", value: d.spd } as ExLine,
+      { label: "GST base", how: "Total cost + revised amount − the higher of revised amount and SPD (price before revisions, less the higher of the two)", value: d.gstBase } as ExLine,
+    ] : []),
+    { label: "GST", how: d?.gstTyped ? "typed on the booking (Bkg GST)" : `${pct(COMPANY.gstRate)} of GST base (Bkg GST)`, value: L },
   ];
   const firstLines = (): ExLine[] => [
     { label: "Cost (Adjusted)", how: "see Cost + GST", value: M },
     { label: "1st demand (ex GST)", how: "40% of Cost (Adjusted)", value: Q, gap: true },
     { label: "less cheques received, ex GST", how: `ChqAmt ${Math.round(O).toLocaleString("en-IN")} ÷ ${GST_FACTOR}`, value: -R },
-    { label: "less Agreement revised offset", how: `smallest of (40% − cheques ex GST) = ${Math.round(Q - R).toLocaleString("en-IN")}, Area × AgreementRevisedPSF = ${Math.round(H * A).toLocaleString("en-IN")} and SPD received (Bkg SPD) = ${Math.round(Math.max(0, r.SPD)).toLocaleString("en-IN")}`, value: -S },
+    { label: "less Agreement revised offset", how: `smaller of (40% − cheques ex GST) = ${Math.round(Q - R).toLocaleString("en-IN")} and the higher of Area × AgreementRevisedPSF = ${Math.round(H * A).toLocaleString("en-IN")} and SPD received (Bkg SPD) = ${Math.round(r.SPD).toLocaleString("en-IN")}`, value: -S },
     { label: "1st net demand (ex GST)", how: "what is left of the 1st demand", value: T, strong: true },
     { label: "1st Net Demand Including GST", how: `× ${GST_FACTOR}`, value: r.FirstNetDemandGST, strong: true },
   ];
