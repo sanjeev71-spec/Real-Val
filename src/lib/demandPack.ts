@@ -2,7 +2,7 @@
 import ExcelJS from "exceljs";
 import type { DemandRow } from "./calc/demand";
 import { serialToIso } from "./calc/excel";
-import { DD_COLS, DD_NOTE, DD_RIGHT_FROM, ddTotals, directorDemand, nameOf } from "./demandDirector";
+import { DD_COLS, DD_NOTE, DD_LABEL_COL, DD_RIGHT_FROM, ddTotals, directorDemand, nameOf } from "./demandDirector";
 
 /** Indian grouping (1,01,13,600); zero shows as "-". */
 const INR = '[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;##,##0';
@@ -46,7 +46,7 @@ function addSheet(wb: ExcelJS.Workbook, director: string, rows: DemandRow[], asO
       DD_COLS.forEach((c, i) => { const cell = row.getCell(i + 1); cell.border = border; if (i >= DD_RIGHT_FROM) fmtNum(cell, c.kind); });
     }
     const tt = ddTotals(list);
-    const tot = ws.addRow(DD_COLS.map((c, i) => (i === 3 ? `${totalLabel} (${list.length})` : c.sum ? tt[c.k] : null)));
+    const tot = ws.addRow(DD_COLS.map((c, i) => (i === DD_LABEL_COL ? `${totalLabel} (${list.length})` : c.sum ? tt[c.k] : null)));
     tot.font = { bold: true, size: 12 };
     DD_COLS.forEach((c, i) => { const cell = tot.getCell(i + 1); fill(cell, totalFill); if (c.sum) fmtNum(cell); });
   };

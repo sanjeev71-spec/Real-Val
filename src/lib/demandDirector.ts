@@ -7,9 +7,9 @@ export const firstDemandGST = (r: DemandRow) => r.FirstNetDemandGST + r.ChqAmt;
 export type DdKind = "text" | "date" | "num" | "int";
 export const DD_COLS: { k: string; h: string; w: number; kind: DdKind; v: (r: DemandRow) => string | number | null; sum?: boolean }[] = [
   { k: "BkgID", h: "BkgID", w: 10, kind: "text", v: (r) => r.BkgID },
+  { k: "Client", h: "Client", w: 36, kind: "text", v: (r) => r.Client },
   { k: "Project", h: "Project", w: 18, kind: "text", v: (r) => r.Project },
   { k: "BrokerName", h: "BrokerName", w: 22, kind: "text", v: (r) => r.BrokerName },
-  { k: "Client", h: "Client", w: 36, kind: "text", v: (r) => r.Client },
   { k: "BkgLoginDate", h: "BkgLoginDate", w: 13, kind: "date", v: (r) => r.BkgLoginDate },
   { k: "Area", h: "Area", w: 9, kind: "num", v: (r) => Math.round(r.Area), sum: true },
   { k: "Cost", h: "Cost + GST (Adjusted)", w: 15, kind: "num", v: (r) => Math.round(r.EffTCWithGST), sum: true },
@@ -20,6 +20,8 @@ export const DD_COLS: { k: string; h: string; w: number; kind: DdKind; v: (r: De
 ];
 /** Columns from here on are right-aligned (date and figures). */
 export const DD_RIGHT_FROM = 4;
+/** Column that carries the total label (Client). */
+export const DD_LABEL_COL = 1;
 
 export const DD_NOTE = "1st demand falls 45 days after the booking. 1st Demand Amt = 1st Net Demand Including GST + ChqAmt Recd. Cancelled and BBA Done bookings are not listed.";
 
