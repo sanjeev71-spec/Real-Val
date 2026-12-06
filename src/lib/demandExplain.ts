@@ -86,12 +86,12 @@ export function explainFigure(col: string, r: DemandRow, d: DdDetail | undefined
     { label: "Area (sq ft)", how: "Bkg Area", value: A, kind: "text" },
     { label: "Total cost", how: "Area × total cost per sq ft (Bkg TotalCostAmt)", value: K, strong: true, gap: true },
     { label: "add back Agreement revised", how: `Area × AgreementRevisedPSF = ${A} × ${H}`, value: H * A },
-    { label: "Cost (Adjusted)", how: "Total cost + Agreement revised (cost before the Agreement revised deduction)", value: M, strong: true },
-    ...(d && !d.gstTyped ? [
+    { label: "Cost (Adjusted)", how: "Total cost + Agreement revised; used for the 1st demand (40%)", value: M, strong: true },
+    ...(d ? [
       { label: "Revised amount", how: `Area × (FormRevisedPSF + AgreementRevisedPSF)`, value: d.revisedAmt, gap: true } as ExLine,
       { label: "SPD received", how: "Bkg SPD", value: d.spd } as ExLine,
-      { label: "GST base", how: "Total cost + revised amount − the higher of revised amount and SPD (price before revisions, less the higher of the two)", value: d.gstBase } as ExLine,
     ] : []),
+    { label: "GST base", how: "Total cost + revised amount − the higher of revised amount and SPD (price before revisions, less the higher of the two)", value: r.GSTBase, strong: true },
     { label: "GST", how: d?.gstTyped ? "typed on the booking (Bkg GST)" : `${pct(COMPANY.gstRate)} of GST base (Bkg GST)`, value: L },
   ];
   const firstLines = (): ExLine[] => [
@@ -112,7 +112,7 @@ export function explainFigure(col: string, r: DemandRow, d: DdDetail | undefined
     case "Area":
       return { title: `Area — ${head}`, lines: [{ label: "Area (sq ft)", how: `Bkg Area of unit ${d?.unit || r.UnitNo || "-"}, ${r.Project}`, value: A, kind: "text", strong: true }] };
     case "Cost":
-      return { title: `Cost + GST (Adjusted) — ${head}`, lines: [...costLines(), { label: "Cost + GST (Adjusted)", how: "Cost (Adjusted) + GST", value: r.EffTCWithGST, strong: true, gap: true }] };
+      return { title: `Cost + GST (Adjusted) — ${head}`, lines: [...costLines(), { label: "Cost + GST (Adjusted)", how: "GST base + GST", value: r.EffTCWithGST, strong: true, gap: true }] };
     case "Chq":
       return { title: `ChqAmt Recd — ${head}`, intro: "Exp entries against this booking with Mode Chq and Head \"Recd From Client\" (Receipt adds, Payment deducts). Bkg ChqAmt is their total, rounded.", lines: [{ label: "ChqAmt Recd", value: O, strong: true }], cheques: d?.cheques ?? [] };
     case "Net":

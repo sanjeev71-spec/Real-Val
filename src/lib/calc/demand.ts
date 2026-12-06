@@ -27,7 +27,8 @@ export interface DemandRow {
   TotalCostAmt: number;
   GST: number;
   EffTotalCostAmt: number;
-  EffTCWithGST: number;
+  GSTBase: number; // Total cost + revised amount - the higher of revised amount and SPD (the Bkg GST base)
+  EffTCWithGST: number; // GSTBase + GST
   ChqAmt: number;
   FirstDueDate: number | null;
   FirstDemandAmt: number;
@@ -78,6 +79,8 @@ export function computeDemand(
   const AB = Z - AA;
   const AD = M * 0.3;
   const AF = T + AB + AD;
+  const REV = F * (num(b.FormRevisedPSF) + H); // Area x (FormRevisedPSF + AgreementRevisedPSF)
+  const BASE = Math.max(0, K + REV - Math.max(REV, SPD));
   return {
     BkgID: str(b.BkgID),
     Director: nameOnly(b.Director),
@@ -97,7 +100,8 @@ export function computeDemand(
     TotalCostAmt: K,
     GST: L,
     EffTotalCostAmt: M,
-    EffTCWithGST: M + L,
+    GSTBase: BASE,
+    EffTCWithGST: BASE + L,
     ChqAmt: O,
     FirstDueDate: P,
     FirstDemandAmt: Q,
