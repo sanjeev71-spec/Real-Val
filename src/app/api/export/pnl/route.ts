@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 /** The P&L view on screen, as .xlsx (same numbers, whole rupees). */
 export async function GET(req: Request) {
   const user = await currentUser();
-  if (!user || user.role !== "master") return new Response("Not allowed", { status: 403 });
+  if (!user) return Response.redirect(new URL("/login", req.url), 303); // signed out (sessions last 12 hours): sign in again
+  if (user.role !== "master") return new Response("Not allowed", { status: 403 });
   const u = new URL(req.url);
   const view = u.searchParams.get("view") ?? "tl";
   const iso = (k: string, d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(u.searchParams.get(k) ?? "") ? u.searchParams.get(k)! : d);

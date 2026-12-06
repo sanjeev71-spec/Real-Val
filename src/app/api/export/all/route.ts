@@ -10,7 +10,8 @@ export const maxDuration = 60;
 /** Bkg, Exp and Emp in one .xlsx (sheets Bkg, Exp, Emp, same heading colours as the single downloads). Master only (Emp holds personal data). */
 export async function GET(req: Request) {
   const user = await currentUser();
-  if (!user || user.role !== "master") return new Response("Not allowed", { status: 403 });
+  if (!user) return Response.redirect(new URL("/login", req.url), 303); // signed out (sessions last 12 hours): sign in again
+  if (user.role !== "master") return new Response("Not allowed", { status: 403 });
   // optional start dates keep the file small: Bkg by BkgMonth, Exp by PayDate from / to (blank = everything)
   const sp = new URL(req.url).searchParams;
   const from = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(sp.get(k) ?? "") ? sp.get(k)! : "");

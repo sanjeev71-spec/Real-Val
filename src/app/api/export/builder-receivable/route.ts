@@ -10,7 +10,8 @@ export const maxDuration = 60;
 /** The Builder receivable report on screen (same filters), as .xlsx in whole rupees. */
 export async function GET(req: Request) {
   const user = await currentUser();
-  if (!user || (user.role !== "master" && user.role !== "admin")) return new Response("Not allowed", { status: 403 });
+  if (!user) return Response.redirect(new URL("/login", req.url), 303); // signed out (sessions last 12 hours): sign in again
+  if ((user.role !== "master" && user.role !== "admin")) return new Response("Not allowed", { status: 403 });
   const sp = new URL(req.url).searchParams;
   const r = await builderReceivable({ builder: sp.get("builder") ?? undefined, project: sp.get("project") ?? undefined, director: sp.get("director") ?? undefined, show: sp.get("show") ?? undefined });
 

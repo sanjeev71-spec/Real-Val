@@ -11,7 +11,8 @@ export const maxDuration = 60;
 /** One Data exceptions check as .xlsx, in the same format as the Bkg or Exp download. ?key=exp-no-head */
 export async function GET(req: Request) {
   const user = await currentUser();
-  if (!user || (user.role !== "admin" && user.role !== "master")) return new Response("Not allowed", { status: 403 });
+  if (!user) return Response.redirect(new URL("/login", req.url), 303); // signed out (sessions last 12 hours): sign in again
+  if ((user.role !== "admin" && user.role !== "master")) return new Response("Not allowed", { status: 403 });
   const key = new URL(req.url).searchParams.get("key") ?? "";
   const db = await getDb();
   const [{ bk, exps }, emps, heads] = await Promise.all([

@@ -13,7 +13,8 @@ export const maxDuration = 60;
  */
 export async function GET(req: Request) {
   const user = await currentUser();
-  if (!user || (user.role !== "admin" && user.role !== "master")) return new Response("Not allowed", { status: 403 });
+  if (!user) return Response.redirect(new URL("/login", req.url), 303); // signed out (sessions last 12 hours): sign in again
+  if ((user.role !== "admin" && user.role !== "master")) return new Response("Not allowed", { status: 403 });
   const sp = new URL(req.url).searchParams;
   const q = Object.fromEntries(EXP_FILTER_KEYS.map((k) => [k, sp.get(k) ?? undefined]));
   const all = await expWithCalc();

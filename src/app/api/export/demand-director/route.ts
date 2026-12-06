@@ -13,7 +13,8 @@ const safe = (s: string) => s.replace(/[^A-Za-z0-9 _.-]+/g, "_").trim();
 /** Director-wise Demand file(s): ?d=<Name~Code> (repeatable) → one .xlsx, or a .zip with a file per Director when several (d=all: every Director). */
 export async function GET(req: Request) {
   const user = await currentUser();
-  if (!user || !["master", "admin", "sales"].includes(user.role)) return new Response("Not allowed", { status: 403 });
+  if (!user) return Response.redirect(new URL("/login", req.url), 303); // signed out (sessions last 12 hours): sign in again
+  if (!["master", "admin", "sales"].includes(user.role)) return new Response("Not allowed", { status: 403 });
   const sales = user.role === "sales";
   const [rows, info] = await Promise.all([demandRows(sales ? user.empCode : null, false), pnlDirectorInfo()]); // sales: own bookings only, as on the Demand page
   const all = demandDirectorList(info, rows, sales).map((d) => d.name);

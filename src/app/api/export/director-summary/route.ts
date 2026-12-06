@@ -11,7 +11,8 @@ const isoOk = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.te
 /** One summary file for all Directors (or the ticked ones): Directors in rows, inactive in red. Master only. */
 export async function GET(req: Request) {
   const user = await currentUser();
-  if (!user || user.role !== "master") return new Response("Not allowed", { status: 403 });
+  if (!user) return Response.redirect(new URL("/login", req.url), 303); // signed out (sessions last 12 hours): sign in again
+  if (user.role !== "master") return new Response("Not allowed", { status: 403 });
   const u = new URL(req.url);
   const bkgFrom = u.searchParams.get("bf"), bkgTo = u.searchParams.get("bt"), expFrom = u.searchParams.get("ef"), expTo = u.searchParams.get("et");
   if (!isoOk(bkgFrom) || !isoOk(bkgTo) || !isoOk(expFrom) || !isoOk(expTo)) return new Response("Choose all four dates", { status: 400 });

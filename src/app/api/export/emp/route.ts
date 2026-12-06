@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request) {
   const user = await currentUser();
-  if (!user || (user.role !== "hr" && user.role !== "master")) return new Response("Not allowed", { status: 403 });
+  if (!user) return Response.redirect(new URL("/login", req.url), 303); // signed out (sessions last 12 hours): sign in again
+  if ((user.role !== "hr" && user.role !== "master")) return new Response("Not allowed", { status: 403 });
   const sp = new URL(req.url).searchParams;
   const f = Object.fromEntries(EMP_FILTER_KEYS.map((k) => [k, sp.get(k) ?? ""]).filter(([, v]) => v));
   const isList = Object.keys(f).length > 0;
