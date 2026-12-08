@@ -1,0 +1,79 @@
+"use client";
+import { useState, useTransition } from "react";
+import { statementRecoAction } from "@/app/reports/reco/actions";
+import type { Result } from "@/lib/reco/grid";
+import { parseStatement, type StatementOptions } from "@/lib/reco/statement";
+import { readSheets, type FileSheet } from "./files";
+import { ResultView } from "./ResultView";
+
+export function StatementReco({ modes, heads }: { modes: string[]; heads: string[] }) {
+  const [sheets, setSheets] = useState<FileSheet[]>([]);
+  const [sheet, setSheet] = useState(0);
+  const [reading, setReading] = useState(false);
+  const [f, setF] = useState({ mode: "", head: "", bkgIds: "", party: "" });
+  const [debitIsIn, setDebitIsIn] = useState(false);
+  const [amountIs, setAmountIs] = useState<StatementOptions["amountIs"]>("either");
+  const [days, setDays] = useState(5);
+  const [result, setResult] = useState<Result | null>(null);
+  const [msg, setMsg] = useState("");
+  const [read, setRead] = useState("");
+  const [pending, start] = useTransition();
+  const clear = () => { setResult(null); setMsg(""); setRead(""); };
+
+  const pick = async (file?: File) => {
+    clear(); setSheets([]); setSheet(0);
+    if (!file) return;
+    setReading(true);
+    try { setSheets(await readSheets(file)); } catch (e) { setMsg(e instanceof Error ? e.message : "Could not read the file"); }
+    setReading(false);
+  };
+
+  const go = () => {
+    clear();
+    let parsed: ReturnType<typeof parseStatement>;
+    try { parsed = parseStatement(sheets[sheet].grid, { debitIsIn, amountIs }); } catch (e) { return setMsg(e instanceof Error ? e.message : "Could not read the statement"); }
+    setRead(`Heading found on row ${parsed.headerRow}; columns used: ${parsed.columns.join(", ")}. ${parsed.lines.length} line(s) read.`);
+    start(async () => {
+      const r = await statementRecoAction(parsed.lines, f, days);
+      if (r.ok) setResult(r.result); else setMsg(r.message);
+    });
+  };
+
+  const select = (id: "mode" | "head", label: string, list: string[]) => (
+    <div><label className="label" htmlFor={id}>{label}</label>
+      <select id={id} className="input" value={f[id]} onChange={(e) => { setF({ ...f, [id]: e.target.value }); clear(); }}><option value="">Any</option>{list.map((x) => <option key={x}>{x}</option>)}</select></div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="card space-y-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div><label className="label" htmlFor="file">1. Statement (.xlsx or .csv)</label><input id="file" type="file" accept=".xlsx,.xlsm,.csv" className="text-sm" onChange={(e) => pick(e.target.files?.[0])} /></div>
+          {sheets.length > 1 && (
+            <div><label className="label" htmlFor="sheet">Sheet</label>
+              <select id="sheet" className="input" value={sheet} onChange={(e) => { setSheet(+e.target.value); clear(); }}>{sheets.map((s, i) => <option key={s.name} value={i}>{s.name}</option>)}</select></div>
+          )}
+          {reading && <span className="text-sm text-[var(--muted)]">Reading file…</span>}
+        </div>
+        <div className="label">2. Compare with these Exp entries</div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {select("mode", "Mode (the bank / cash book)", modes)}
+          {select("head", "Head", heads)}
+          <div><label className="label" htmlFor="bkg">BkgIDs (comma separated)</label><input id="bkg" className="input" value={f.bkgIds} onChange={(e) => { setF({ ...f, bkgIds: e.target.value }); clear(); }} /></div>
+          <div><label className="label" htmlFor="party">Party name contains</label><input id="party" className="input" value={f.party} placeholder="Builder, broker, vendor, client" onChange={(e) => { setF({ ...f, party: e.target.value }); clear(); }} /></div>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <div><label className="label" htmlFor="days">Dates may differ by (days)</label><input id="days" type="number" min={0} max={60} className="input w-24" value={days} onChange={(e) => { setDays(+e.target.value); clear(); }} /></div>
+          <div><label className="label" htmlFor="amt">A single Amount column means</label>
+            <select id="amt" className="input" value={amountIs} onChange={(e) => { setAmountIs(e.target.value as StatementOptions["amountIs"]); clear(); }}><option value="either">Receipt or payment (party statement)</option><option value="in">Money received</option><option value="out">Money paid</option></select></div>
+          <label className="flex h-8 items-center gap-1.5 text-sm"><input type="checkbox" checked={debitIsIn} onChange={(e) => { setDebitIsIn(e.target.checked); clear(); }} /> Debit column is money in (Tally bank book)</label>
+          <button className="btn btn-primary" disabled={pending || reading || !sheets.length} onClick={go}>Reconcile</button>
+          {pending && <span className="text-sm text-[var(--muted)]">Matching…</span>}
+        </div>
+        {read && <p className="text-sm text-[var(--muted)]">{read}</p>}
+      </div>
+      {msg && <div className="card border-red-300 bg-red-50 text-sm text-red-800">{msg}</div>}
+      {result && <ResultView result={result} fileName="Statement-reco" />}
+    </div>
+  );
+}
