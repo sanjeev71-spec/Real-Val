@@ -4,7 +4,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { currentUser } from "@/lib/auth";
 import { signOutAction } from "./actions";
-import { COMPANY, canUploadEmp } from "../lib/company";
+import { COMPANY } from "../lib/company";
 import { NavBar, type NavGroup, type NavItem } from "@/components/NavBar";
 import { DensityToggle } from "@/components/DensityToggle";
 import { NavProgress } from "@/components/NavProgress";
@@ -23,10 +23,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const groups: NavGroup[] = user
     ? [
         { label: "Dashboard", items: [...item("/dashboard", "Performance & P&L", masterOrAdmin), ...item("/dashboard/receivables", "Receivables & Collections", masterOrAdmin), ...item("/dashboard/company", "Company performance & P&L", !!COMPANY.companyDash && role === "master")] },
-        { label: "Sales", items: [...item("/scd/new", `New ${COMPANY.form}`, role !== "hr"), ...item("/submissions", `${COMPANY.form} Approval`, role !== "hr"), ...item("/bookings", "Bkg", role !== "hr"), ...item("/bulk", "Upload Bkg", masterOrAdmin), ...item("/reports/demand", "Demand", role !== "hr"), ...item("/reports/demand-director", "Demand - Director-wise", role !== "hr")] },
-        { label: "Accounts", items: [...item("/exp", "Exp", masterOrAdmin), ...item("/bulk/exp", "Upload Exp", masterOrAdmin), ...item("/bulk/all", `${COMPANY.key === "trpl" ? "TRPL" : "RealV"} Data file (Bkg + Exp + Emp)`, role === "master"), ...item("/changes", "Exp/Emp/Bkg approvals", role !== "sales"), ...item("/reports/pnl", "P&L", role === "master"), ...item("/reports/movement", "Monthly movement", role === "master"), ...item("/reports/director-pack", "Director P&L packs", role === "master"), ...item("/reports/annexure", "Annexure", masterOrAdmin), ...item("/reports/builder-receivable", "Builder receivable", masterOrAdmin), ...item("/reports/projection", "Projection", masterOrAdmin), ...item("/reports/exceptions", "Data exceptions", masterOrAdmin)] },
+        { label: "Sales", items: [...item("/scd/new", `New ${COMPANY.form}`, role !== "hr"), ...item("/submissions", `${COMPANY.form} Approval`, role !== "hr"), ...item("/bookings", "Bkg", role !== "hr"), ...item("/reports/demand", "Demand", role !== "hr"), ...item("/reports/demand-director", "Demand - Director-wise", role !== "hr")] },
+        { label: "Accounts", items: [...item("/exp", "Exp", masterOrAdmin), ...item("/bulk/all", `${COMPANY.key === "trpl" ? "TRPL" : "RealV"} Data file (Bkg + Exp + Emp)`, masterOrAdmin), ...item("/changes", "Exp/Emp/Bkg approvals", role !== "sales"), ...item("/reports/pnl", "P&L", role === "master"), ...item("/reports/movement", "Monthly movement", role === "master"), ...item("/reports/director-pack", "Director P&L packs", role === "master"), ...item("/reports/annexure", "Annexure", masterOrAdmin), ...item("/reports/builder-receivable", "Builder receivable", masterOrAdmin), ...item("/reports/projection", "Projection", masterOrAdmin), ...item("/reports/exceptions", "Data exceptions", masterOrAdmin)] },
         { label: "Analysis", items: [...item("/reports/reco", "Statement reconciliation", masterOrAdmin), ...item("/reports/reco/operations", "Operations file reconciliation", COMPANY.key === "trpl" && masterOrAdmin), ...item("/reports/compare", "Period comparison", masterOrAdmin), ...item("/reports/file-compare", "Compare two files", masterOrAdmin)] },
-        { label: "People", items: [...item("/emp", "Emp", role === "hr" || role === "master"), ...item("/bulk/emp", "Upload Emp", canUploadEmp(role)), ...item("/reports/org", "Org chart", role !== "sales")] },
+        { label: "People", items: [...item("/emp", "Emp", role === "hr" || role === "master"), ...item("/reports/org", "Org chart", role !== "sales")] },
         { label: "Admin", items: [...item("/admin/masters", "Masters", role === "master"), ...item("/admin/masters/projects", "Projects", COMPANY.manualMasters && masterOrAdmin), ...item("/admin/masters/pricelist", "Price list", masterOrAdmin), ...item("/admin/masters/inventory", "Inventory", masterOrAdmin), ...item("/admin/projection", "Projection targets", role === "master"), ...item("/admin/users", "Users", role === "master"), ...item("/admin/cleanup", "Clean-up", role === "master")] },
       ].filter((g) => g.items.length)
     : [];

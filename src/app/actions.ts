@@ -1,5 +1,4 @@
 "use server";
-import { canUploadEmp } from "@/lib/company";
 import { revalidatePath as revalidate } from "next/cache";
 import { bumpData } from "@/lib/cache";
 import { after } from "next/server";
@@ -18,8 +17,8 @@ import { normEmail, requestOtp, requireUser, signOut, verifyOtp, type Role } fro
 import { getDb, schema as s } from "@/lib/db";
 import * as wf from "@/lib/workflow";
 import { parseCombined, parseUpload } from "@/lib/bulk";
-import { checkBkgUpload, type BkgUploadCounts, type BkgUploadRow } from "@/lib/bkgUpload";
-import { checkExpUpload, type ExpBulkCounts, type ExpBulkRow } from "@/lib/bulkExp";
+import { checkBkgUpload } from "@/lib/bkgUpload";
+import { checkExpUpload } from "@/lib/bulkExp";
 
 // ---- sign-in
 export async function sendCodeAction(email: string) {
@@ -77,65 +76,12 @@ export async function superiorDecideAction(token: string, decision: "approved" |
   return wf.superiorDecide(token, decision, comment);
 }
 
-// ---- bulk upload (Master only)
+// ---- uploaded files (masters upload)
 async function readFile(form: FormData, kind?: "bkg" | "exp") {
   const f = form.get("file");
   if (!(f instanceof File) || f.size === 0) throw new Error("Choose a CSV or XLSX file");
   if (f.size > 5_000_000) throw new Error("File is larger than 5 MB");
   return { name: f.name, rows: await parseUpload(f.name, await f.arrayBuffer(), kind) };
-}
-// ---- Bkg upload: add new bookings and / or correct existing ones (Master applies at once, Admin needs Master approval)
-const bkgOpts = (form: FormData) => ({ allowAdd: form.get("allowAdd") === "1", allowUpdate: form.get("allowUpdate") === "1" });
-export async function bkgUploadCheckAction(form: FormData): Promise<{ ok: boolean; message?: string; rows?: BkgUploadRow[]; warnings?: string[]; counts?: BkgUploadCounts }> {
-  await requireUser(["admin", "master"]);
-  try {
-    const { rows } = await readFile(form, "bkg");
-    const res = await checkBkgUpload(rows, bkgOpts(form));
-    return { ok: true, rows: res.rows, warnings: res.warnings, counts: res.counts };
-  } catch (e) {
-    return { ok: false, message: (e as Error).message };
-  }
-}
-export async function bkgUploadCommitAction(form: FormData): Promise<{ ok: boolean; message?: string; applied?: boolean; id?: number; counts?: BkgUploadCounts }> {
-  const user = await requireUser(["admin", "master"]);
-  try {
-    const { name, rows } = await readFile(form, "bkg");
-    const res = await checkBkgUpload(rows, bkgOpts(form));
-    if (res.rows.some((r) => Object.keys(r.errors).length)) return { ok: false, message: "Some rows have errors - check again." };
-    const r = await ch.requestBkgUpload(user, { fileName: name, creates: res.creates, updates: res.updates, newUnits: res.newUnits });
-    if (!r.ok) return { ok: false, message: r.message ?? "Could not save." };
-    revalidatePath("/", "layout");
-    return { ok: true, applied: r.applied ?? false, id: r.id, counts: res.counts };
-  } catch (e) {
-    return { ok: false, message: (e as Error).message };
-  }
-}
-
-// ---- Exp upload: add new transactions and / or change existing lines (Master applies at once, Admin needs Master approval)
-const expOpts = (form: FormData) => ({ allowAdd: form.get("allowAdd") === "1", allowUpdate: form.get("allowUpdate") === "1" });
-export async function bulkExpCheckAction(form: FormData): Promise<{ ok: boolean; message?: string; rows?: ExpBulkRow[]; warnings?: string[]; counts?: ExpBulkCounts }> {
-  await requireUser(["admin", "master"]);
-  try {
-    const { rows } = await readFile(form, "exp");
-    const res = await checkExpUpload(rows, expOpts(form));
-    return { ok: true, rows: res.rows, warnings: res.warnings, counts: res.counts };
-  } catch (e) {
-    return { ok: false, message: (e as Error).message };
-  }
-}
-export async function bulkExpCommitAction(form: FormData): Promise<{ ok: boolean; message?: string; applied?: boolean; id?: number; counts?: ExpBulkCounts }> {
-  const user = await requireUser(["admin", "master"]);
-  try {
-    const { name, rows } = await readFile(form, "exp");
-    const res = await checkExpUpload(rows, expOpts(form));
-    if (res.rows.some((r) => Object.keys(r.errors).length)) return { ok: false, message: "Some rows have errors - check again." };
-    const r = await ch.requestExpUpload(user, { fileName: name, creates: res.creates, updates: res.updates, adds: res.adds, merges: res.merges }, res.before);
-    if (!r.ok) return { ok: false, message: r.message ?? "Could not save." };
-    revalidatePath("/", "layout");
-    return { ok: true, applied: r.applied ?? false, id: r.id, counts: res.counts };
-  } catch (e) {
-    return { ok: false, message: (e as Error).message };
-  }
 }
 
 // ---- users (Master only)
@@ -159,7 +105,7 @@ export async function saveUserAction(input: { id?: number; email: string; name: 
 
 // ---- Exp / Emp change requests
 import * as ch from "@/lib/changes";
-import { adaptCombinedEmp, checkEmpUpload, prepareEmpUpload, type EmpUploadRow } from "@/lib/empUpload";
+import { adaptCombinedEmp, checkEmpUpload } from "@/lib/empUpload";
 import { applyEventDates, checkEventDates, splitEventDates } from "@/lib/eventDateUpload";
 
 export async function expRequestAction(action: "create" | "update" | "delete", data: Record<string, unknown>, targetId?: number) {
@@ -410,37 +356,6 @@ export async function bkgEditAction(bkgId: string, data: Record<string, unknown>
     if (!out.ok) return { ok: false, message: out.message ?? "Could not save." };
     revalidatePath("/", "layout");
     return { ok: true, applied: out.applied ?? false, id: out.id };
-  } catch (e) {
-    return { ok: false, message: (e as Error).message };
-  }
-}
-
-// ---- Emp upload: new employees, history changes, corrections and exits (Master applies at once, HR needs Master approval)
-export async function empUploadCheckAction(form: FormData): Promise<{ ok: boolean; message?: string; rows?: EmpUploadRow[]; warnings?: string[] }> {
-  const user = await requireUser(["hr", "master"]);
-  if (!canUploadEmp(user.role)) return { ok: false, message: "Only Master can upload Emp." };
-  try {
-    const { rows } = await readFile(form);
-    const p = await prepareEmpUpload(rows);
-    if (!p.rows.length) return { ok: false, message: `Nothing to upload: no row has an Action, or no cell differs from the stored value.${p.warnings.length ? " " + p.warnings[0] : ""}` };
-    const res = await checkEmpUpload(p.rows, p.rowNos);
-    return { ok: true, rows: res.rows, warnings: [...p.warnings, ...res.warnings] };
-  } catch (e) {
-    return { ok: false, message: (e as Error).message };
-  }
-}
-export async function empUploadCommitAction(form: FormData): Promise<{ ok: boolean; message?: string; applied?: boolean; id?: number; count?: number }> {
-  const user = await requireUser(["hr", "master"]);
-  if (!canUploadEmp(user.role)) return { ok: false, message: "Only Master can upload Emp." };
-  try {
-    const { name, rows } = await readFile(form);
-    const p = await prepareEmpUpload(rows);
-    const res = await checkEmpUpload(p.rows, p.rowNos);
-    if (res.rows.some((r) => Object.keys(r.errors).length)) return { ok: false, message: "Some rows have errors - check again." };
-    const r = await ch.requestEmpUpload(user, name, res.items);
-    if (!r.ok) return { ok: false, message: r.message ?? "Could not save." };
-    revalidatePath("/", "layout");
-    return { ok: true, applied: r.applied ?? false, id: r.id, count: res.items.length };
   } catch (e) {
     return { ok: false, message: (e as Error).message };
   }

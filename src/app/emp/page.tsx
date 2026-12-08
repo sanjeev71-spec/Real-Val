@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { canUploadEmp } from "@/lib/company";
 import { EMP_FILTER_KEYS, LOS, STATUSES, filterEmployees, isActive, losText, type EmpFilter, type EmpRowCalc } from "@/lib/empFilter";
 import { fmtDate } from "@/lib/format";
 
@@ -35,7 +34,6 @@ export default async function EmpList({ searchParams }: { searchParams: Promise<
         <span className="text-sm text-[var(--muted)]">{shown.length} shown</span>
         <a className="btn ml-auto" href={`/api/export/emp?${qs}`} title="The employees shown below, one row each (their latest period), in the Emp download layout">Download filtered list (.xlsx)</a>
         <a className="btn" href="/api/export/emp" title="Every employee with every history period">Download Emp (.xlsx)</a>
-        {canUploadEmp(user.role) && <Link className="btn" href="/bulk/emp">Upload Emp (template)</Link>}
         <Link className="btn btn-primary" href="/emp/new">+ New employee</Link>
       </div>
       <form className="card flex flex-wrap items-end gap-3">

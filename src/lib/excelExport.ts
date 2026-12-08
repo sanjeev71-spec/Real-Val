@@ -110,7 +110,7 @@ export async function expWorkbook(rowsNewestFirst: Row[], remarks: Map<number, s
   [
     ["HOW TO USE THIS FILE"],
     ["Green headings = columns you type or correct by hand; they are read when you upload this file. Grey headings and grey cells = built in (calculated); they are ignored on upload even if you change them. Yellow = Data Exception Remarks: what is missing or wrong in that entry (built in, ignored on upload)."],
-    ["Filter the Data Exception Remarks column to see the entries to complete, fill in the green cells, then upload the file on the Exp bulk upload page. Up to 500 rows per upload - keep only the rows you want to upload (or filter and copy them to a new file), or upload in parts."],
+    ["Filter the Data Exception Remarks column to see the entries to complete, fill in the green cells, then Master uploads the file on Accounts > Data file (sheet Exp). Up to 500 rows per upload - keep only the rows you want to upload (or filter and copy them to a new file), or upload in parts."],
     ["Group (empty): type a label on rows that must become ONE document. To add a new entry to an existing document, give the SAME label to the existing row (keep its DocNo) and to the new row (leave DocNo blank). The old entry's DocNo does not change."],
     ["An entry that has no DocNo shows its row id in the DocNo column. Keep that number as it is - it identifies the entry."],
     ["To empty a cell on purpose type [clear]. Dates dd-mm-yyyy. The upload checks every row; nothing is saved unless all rows pass."],
@@ -162,7 +162,7 @@ export async function empWorkbook(rows: Awaited<ReturnType<typeof employeesWithC
     ["HOW TO READ THIS FILE"],
     ["Light green headings = typed by hand and read on upload (Action, Emp Code, Name, Effective From, Exit Date, Reportees Move To and the Emp details)."],
     ["Light grey headings = derived by the system: Director, history dates (ChangeDateFrom / ChangeDateTo / DOExit-Change), days worked, man-months, seat cost, key."],
-    ["One row per history period of each employee. To upload changes, type an Action on the employee's LATEST row (New, Change, Correct, Exit or Rejoin) and edit only the cells that change, then upload the file on Emp > Upload Emp. Rows with a blank Action are reference only."],
+    ["One row per history period of each employee. To upload changes, type an Action on the employee's LATEST row (New, Change, Correct, Exit or Rejoin) and edit only the cells that change, then Master uploads the file on Accounts > Data file (sheet Emp). Rows with a blank Action are reference only."],
     ["Change = new history row from Effective From (ReportingHead, Branch, Type, RevShare, ExpShare, Status ... change this way; Inactive is not allowed here - leaving is an Exit). Correct = fix details on the current row (Applicable, Designation, personal details ...). Exit = leaves on Exit Date. Rejoin = came back after leaving (Effective From = rejoining date, Exit Date = last day of the earlier stint). Pick the Action from the drop-down in its cell. New = add a row at the bottom with Emp Code, Name, ReportingHead and DOJ. [clear] empties a cell."],
   ].forEach((r) => help.addRow(r));
   help.getRow(2).getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: FILL_COLOUR } };

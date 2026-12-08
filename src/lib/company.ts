@@ -29,8 +29,6 @@ export interface Company {
   manualSlabs: boolean;
   /** true = UnitNo may be blank and the same unit may be on several bookings (no unit checks). */
   freeUnits: boolean;
-  /** true = HR may use Upload Emp (sent to Master for approval); false = only Master uploads Emp. */
-  hrEmpUpload: boolean;
   /** Seat cost charged per month per seat (0 = not charged yet: the mechanism runs at 0 and reports do not mention seat cost). */
   seatCostPerMonth: number;
   /** false = the dashboard leaves out ShareAmt (RealV: every Director is the top of the chain, so ShareAmt is just CoRev - BrokerAmt - CreditNoteAmt). */
@@ -53,14 +51,14 @@ export interface Company {
 const COMPANIES: Record<Company["key"], Company> = {
   realv: {
     key: "realv", name: "Realty Vault", legalName: "Realty Vault Pvt. Ltd.", form: "SCD", formLong: "Sale Confirmation Dossier",
-    idPrefix: "RV", idDigits: 4, topCode: "200001", empCompany: "RV", idExample: "RV0001", gstRate: 0.12, gstManual: false, manualMasters: false, manualSlabs: true, freeUnits: false, hrEmpUpload: false, seatCostPerMonth: 0, dashShowShare: false, ffFromRevenue: true, brokerHead: "Outside Broker",
+    idPrefix: "RV", idDigits: 4, topCode: "200001", empCompany: "RV", idExample: "RV0001", gstRate: 0.12, gstManual: false, manualMasters: false, manualSlabs: true, freeUnits: false, seatCostPerMonth: 0, dashShowShare: false, ffFromRevenue: true, brokerHead: "Outside Broker",
     annexRecdBy: { typed: "Recd by partner", rest: "Recd by RealV" }, annexCommModes: ["spd"],
     companyDash: { director: "200001", top: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002", "Simran Rastogi~100051"] },
     defaultPartners: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002"],
   },
   trpl: {
     key: "trpl", name: "Truevisory Realty", legalName: "Truevisory Realty Pvt. Ltd.", form: "SIF", formLong: "Sales Information Form",
-    idPrefix: "TRPL", idDigits: 4, topCode: "TV0022", empCompany: "Truevisory Realty Pvt Ltd", idExample: "TRPL5200", gstRate: 0, gstManual: true, manualMasters: true, manualSlabs: true, freeUnits: true, hrEmpUpload: true, seatCostPerMonth: 5000, dashShowShare: true, ffFromRevenue: false, brokerHead: "Outside Broker", companyDash: null,
+    idPrefix: "TRPL", idDigits: 4, topCode: "TV0022", empCompany: "Truevisory Realty Pvt Ltd", idExample: "TRPL5200", gstRate: 0, gstManual: true, manualMasters: true, manualSlabs: true, freeUnits: true, seatCostPerMonth: 5000, dashShowShare: true, ffFromRevenue: false, brokerHead: "Outside Broker", companyDash: null,
     annexRecdBy: { typed: "Recd by Aman Jain", rest: "Recd by Sachin" }, annexCommModes: ["aman jain"],
     defaultPartners: ["Aman Jain~TV0022"],
   },
@@ -69,9 +67,6 @@ const COMPANIES: Record<Company["key"], Company> = {
 const key = (process.env.NEXT_PUBLIC_COMPANY === "trpl" ? "trpl" : "realv") as Company["key"];
 export const COMPANY: Company = COMPANIES[key];
 export const idPattern = new RegExp(`^${COMPANY.idPrefix}\\d{${COMPANY.idDigits},}$`);
-
-/** Who may use Upload Emp (template, check, upload): Master always; HR only where the company allows it. */
-export const canUploadEmp = (role: string | null | undefined) => role === "master" || (role === "hr" && COMPANY.hrEmpUpload);
 
 /** true once seat cost is charged (seatCostPerMonth > 0): only then do the dashboard, P&L and downloads show it. */
 /** F&F of a Director from their DirectorRevenue + Incentives or their ShareAmt (per company), less paid expenses. */
