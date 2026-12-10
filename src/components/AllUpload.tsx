@@ -1,6 +1,8 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
+import { tooLarge } from "@/lib/uploadLimit";
 import { allUploadCheckAction, allUploadCommitAction, type AllCommitResult, type AllSheetResult } from "@/app/actions";
 
 const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
@@ -31,6 +33,15 @@ export function AllUpload() {
     return fd;
   };
   const reset = () => { setSheets(null); setDone(null); setMsg(null); };
+  /** Runs an upload call, showing a message (not a crashed page) when the file is too large or the call fails. */
+  const send = (call: () => Promise<void>, failed: string) => {
+    const f = fileRef.current?.files?.[0];
+    const big = f && tooLarge(f);
+    if (big) { reset(); setMsg(big); return; }
+    start(async () => {
+      try { await call(); } catch (e) { unstable_rethrow(e); setSheets(null); setMsg(failed); }
+    });
+  };
   const active = sheets?.filter((s) => s.included) ?? [];
   const bad = active.some((s) => s.badRows > 0);
   const todo = active.reduce((n, s) => n + s.todo, 0);
@@ -50,17 +61,17 @@ export function AllUpload() {
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={allowAdd} onChange={(e) => { setAllowAdd(e.target.checked); reset(); }} /> May add new Bkg / Exp rows</label>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button className="btn" disabled={pending} onClick={() => start(async () => {
+          <button className="btn" disabled={pending} onClick={() => send(async () => {
             const r = await allUploadCheckAction(form());
             if (!r.ok) { setMsg(r.message ?? "Error"); setSheets(null); return; }
             setSheets(r.sheets ?? []); setMsg(null); setDone(null);
-          })}>Check file</button>
+          }, "The file could not be checked. Reload the page and try again.")}>Check file</button>
           <button className="btn btn-primary" disabled={pending || !sheets || bad || todo === 0} onClick={() => {
             if (!confirm(`Apply ${todo} change(s) now, in the order Emp, Bkg, Exp?`)) return;
-            start(async () => {
+            send(async () => {
               const r = await allUploadCommitAction(form());
               if (r.ok) { setDone(r.done ?? []); setSheets(null); setMsg(null); } else { setMsg(r.message ?? "Error"); if (r.done?.length) setDone(r.done); }
-            });
+            }, "The server did not confirm the upload. Some changes may have been saved: see the Changes page before uploading again.");
           }}>Apply {todo} change(s)</button>
           {pending && <span className="text-sm text-[var(--muted)]">Working… (a large file can take up to a minute)</span>}
         </div>

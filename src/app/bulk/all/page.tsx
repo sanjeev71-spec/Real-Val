@@ -29,7 +29,7 @@ export default async function AllFilePage() {
           Nothing is saved unless every row of every sheet you tick passes, and nothing is ever deleted. Changes are applied in the order <b>Emp, Bkg, Exp</b>, each logged as its own change.
         </p>
         <p>
-          <b>Size:</b> each sheet reads up to 500 rows per upload and the file must stay under 5.5 MB, so <b>delete the rows you did not change</b> before uploading (keep the header row).
+          <b>Size:</b> each sheet reads up to 500 rows per upload and the file must stay under 4.4 MB, so <b>delete the rows you did not change</b> before uploading (keep the header row).
           A sheet with no rows is skipped.</p>
         <p>
           <b>Bkg sheet - CancelDate and RACloseDate</b> (green, after FormStatus): the month a cancellation / RA close counts in (Monthly movement). The site fills them when a booking is

@@ -1,4 +1,5 @@
 "use server";
+import { MAX_UPLOAD_BYTES } from "@/lib/uploadLimit";
 import { revalidatePath as revalidate } from "next/cache";
 import { bumpData } from "@/lib/cache";
 import { after } from "next/server";
@@ -80,7 +81,7 @@ export async function superiorDecideAction(token: string, decision: "approved" |
 async function readFile(form: FormData, kind?: "bkg" | "exp") {
   const f = form.get("file");
   if (!(f instanceof File) || f.size === 0) throw new Error("Choose a CSV or XLSX file");
-  if (f.size > 5_000_000) throw new Error("File is larger than 5 MB");
+  if (f.size > MAX_UPLOAD_BYTES) throw new Error("File is larger than 4.4 MB");
   return { name: f.name, rows: await parseUpload(f.name, await f.arrayBuffer(), kind) };
 }
 
@@ -386,7 +387,7 @@ async function readCombined(form: FormData) {
   const f = form.get("file");
   if (!(f instanceof File) || f.size === 0) throw new Error("Choose the combined .xlsx file");
   if (!/\.xlsx$/i.test(f.name)) throw new Error("The combined upload needs an .xlsx file with the sheets Bkg, Exp and Emp");
-  if (f.size > 5_500_000) throw new Error("File is larger than 5.5 MB - keep only the rows you changed or added");
+  if (f.size > MAX_UPLOAD_BYTES) throw new Error("File is larger than 4.4 MB - keep only the rows you changed or added");
   return { name: f.name, ...(await parseCombined(await f.arrayBuffer())) };
 }
 

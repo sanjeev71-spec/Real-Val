@@ -1,4 +1,5 @@
 "use client";
+import { tooLarge } from "@/lib/uploadLimit";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { syncBookingsAction, masterRowDeleteAction, masterRowSaveAction, masterUploadAction, projectsFromBkgAction } from "@/app/actions";
@@ -33,6 +34,8 @@ export function MasterManager({ kind, cols, rows, canSeed = false }: { kind: str
   const upload = (commit: boolean) => start(async () => {
     const fd = new FormData();
     const file = fileRef.current?.files?.[0];
+    const big = file && tooLarge(file);
+    if (big) return setMsg(big);
     if (file) fd.append("file", file);
     const r = await masterUploadAction(kind, fd, commit);
     if (r.rows) setCheck({ rows: r.rows, warnings: r.warnings ?? [], counts: r.counts! });
