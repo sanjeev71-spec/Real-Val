@@ -1,9 +1,12 @@
 "use client";
 import { useState, useTransition } from "react";
 import { statementRecoAction } from "@/app/reports/reco/actions";
+import { fmtNum } from "@/lib/format";
 import type { Result } from "@/lib/reco/grid";
+import type { PdfStatement } from "@/lib/reco/pdf";
 import { parseStatement, type StatementOptions } from "@/lib/reco/statement";
 import { readSheets, type FileSheet } from "./files";
+import { readPdfStatement } from "./pdfFile";
 import { ResultView } from "./ResultView";
 
 export function StatementReco({ modes, heads }: { modes: string[]; heads: string[] }) {
@@ -18,13 +21,21 @@ export function StatementReco({ modes, heads }: { modes: string[]; heads: string
   const [msg, setMsg] = useState("");
   const [read, setRead] = useState("");
   const [pending, start] = useTransition();
+  const [pdf, setPdf] = useState<PdfStatement | null>(null);
   const clear = () => { setResult(null); setMsg(""); setRead(""); };
 
   const pick = async (file?: File) => {
-    clear(); setSheets([]); setSheet(0);
+    clear(); setSheets([]); setSheet(0); setPdf(null);
     if (!file) return;
     setReading(true);
-    try { setSheets(await readSheets(file)); } catch (e) { setMsg(e instanceof Error ? e.message : "Could not read the file"); }
+    try {
+      if (/\.pdf$/i.test(file.name)) {
+        const p = await readPdfStatement(file);
+        setPdf(p);
+        setDebitIsIn(p.bankBook);
+        setSheets([{ name: "PDF", grid: p.grid }]);
+      } else setSheets(await readSheets(file));
+    } catch (e) { setMsg(e instanceof Error ? e.message : "Could not read the file"); }
     setReading(false);
   };
 
@@ -48,13 +59,30 @@ export function StatementReco({ modes, heads }: { modes: string[]; heads: string
     <div className="space-y-4">
       <div className="card space-y-3">
         <div className="flex flex-wrap items-end gap-3">
-          <div><label className="label" htmlFor="file">1. Statement (.xlsx or .csv)</label><input id="file" type="file" accept=".xlsx,.xlsm,.csv" className="text-sm" onChange={(e) => pick(e.target.files?.[0])} /></div>
+          <div><label className="label" htmlFor="file">1. Statement (.pdf, .xlsx or .csv)</label><input id="file" type="file" accept=".pdf,.xlsx,.xlsm,.csv" className="text-sm" onChange={(e) => pick(e.target.files?.[0])} /></div>
           {sheets.length > 1 && (
             <div><label className="label" htmlFor="sheet">Sheet</label>
               <select id="sheet" className="input" value={sheet} onChange={(e) => { setSheet(+e.target.value); clear(); }}>{sheets.map((s, i) => <option key={s.name} value={i}>{s.name}</option>)}</select></div>
           )}
           {reading && <span className="text-sm text-[var(--muted)]">Reading file…</span>}
         </div>
+        {pdf && (
+          <div className="space-y-2 text-sm">
+            {pdf.check
+              ? <p className={pdf.check.ok ? "text-emerald-700" : "font-semibold text-red-700"}>{pdf.check.text}</p>
+              : <p className="text-amber-800">This PDF prints no totals to check against. Look through the lines read before relying on the result.</p>}
+            {pdf.bankBook && <p className="text-[var(--muted)]">This is a Tally bank / cash book, so “Debit column is money in” has been ticked.</p>}
+            <details>
+              <summary className="cursor-pointer font-medium">Lines read from the PDF ({pdf.grid.length - 1})</summary>
+              <div className="tablewrap mt-2">
+                <table className="table">
+                  <thead><tr>{pdf.grid[0].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+                  <tbody>{pdf.grid.slice(1).map((r, n) => <tr key={n}>{pdf.grid[0].map((_, i) => <td key={i} className={typeof r[i] === "number" ? "text-right tabular-nums" : "max-w-[28rem] whitespace-normal"}>{typeof r[i] === "number" ? fmtNum(r[i] as number) : r[i]}</td>)}</tr>)}</tbody>
+                </table>
+              </div>
+            </details>
+          </div>
+        )}
         <div className="label">2. Compare with these Exp entries</div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {select("mode", "Mode (the bank / cash book)", modes)}
