@@ -61,7 +61,7 @@ describe("Annex Excel", () => {
     expect(index.getCell("B2").value).toBe("T1 + T2");
     expect(index.getCell("I4").value).toBe(150000); // CoRev total, nothing counted twice
     const files = await annexFiles(rows, ["T1", "T2"]);
-    expect(files.map((f) => f.name)).toEqual(["Clubbed 2 bookings T1 + T2.xlsx", "T3 Other.xlsx"]);
+    expect(files.map((f) => f.name)).toEqual(["A Client~P~T1 + T2.xlsx", "Other~P~T3.xlsx"]);
     expect(values((await load(files[0].data)).worksheets[0]).CoRev).toBe(100000);
   });
 
@@ -71,6 +71,6 @@ describe("Annex Excel", () => {
 
   it("a club of one is not a club", async () => {
     const files = await annexFiles([booking({})], ["T1"]);
-    expect(files.map((f) => f.name)).toEqual(["T1 A Client.xlsx"]);
+    expect(files.map((f) => f.name)).toEqual(["A Client~P~T1.xlsx"]);
   });
 });

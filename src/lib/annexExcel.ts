@@ -165,7 +165,15 @@ export async function annexWorkbook(rows: Row[], clubIds: readonly string[] = []
   return save(wb);
 }
 
-const fileSafe = (v: string) => v.replace(/[^\w .+&()-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 90);
+const fileSafe = (v: string) => v.replace(/[^\w .+&()-]/g, " ").replace(/\s+/g, " ").trim();
+
+/** Client Name~Project~BkgID; a clubbed file lists every name, project and ID with " + ". */
+function fileName(p: Part): string {
+  const part = (field: string) => fileSafe(distinct(p.rows.map((r) => r[field])).map(fileSafe).join(" + "));
+  const ids = part("BkgID");
+  const shortIds = ids.length <= 120 ? ids : `${p.rows.length} bookings`; // keeps the name within what Windows can save
+  return [part("Client").slice(0, 60).trim(), part("Project").slice(0, 40).trim(), shortIds].filter(Boolean).join("~");
+}
 
 /** Separate files: one workbook for each part (the clubbed bookings are one file). */
 export async function annexFiles(rows: Row[], clubIds: readonly string[] = []): Promise<{ name: string; data: Uint8Array }[]> {
@@ -173,10 +181,7 @@ export async function annexFiles(rows: Row[], clubIds: readonly string[] = []): 
   for (const p of annexParts(rows, clubIds)) {
     const wb = new ExcelJS.Workbook();
     addPart(wb, p, new Set());
-    const name = p.club
-      ? fileSafe(`Clubbed ${p.rows.length} bookings ${joined(p, "BkgID")}`)
-      : fileSafe(`${text(p.rows[0].BkgID)} ${text(p.rows[0].Client)}`);
-    out.push({ name: `${name}.xlsx`, data: await save(wb) });
+    out.push({ name: `${fileName(p)}.xlsx`, data: await save(wb) });
   }
   return out;
 }
