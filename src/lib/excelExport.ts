@@ -48,7 +48,7 @@ export async function bkgWorkbook(rowsAny: Row[], into?: ExcelJS.Workbook, event
     if (c === "CancelDate") cell.note = "The month the cancellation counts in (Monthly movement). Filled by the site when FormStatus becomes Cancel; type another date to move it. Blank = no change.";
     if (c === "RACloseDate") cell.note = "The month the RA close counts in (Monthly movement). Filled by the site when RA% moves above 0; type another date to move it. Blank = no change.";
   });
-  ws.views = [{ state: "frozen", ySplit: 1 }];
+  ws.views = [{ state: "frozen", zoomScale: 90, ySplit: 1, xSplit: 11 }]; // panes frozen at L2
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
   await addDropDowns(ws, rows.length + 300);
   if (into) return new ArrayBuffer(0);
@@ -101,7 +101,7 @@ export async function expWorkbook(rowsNewestFirst: Row[], remarks: Map<number, s
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: kind === "fill" ? FILL_COLOUR : kind === "remark" ? REMARK_COLOUR : CALC_COLOUR } };
     cell.note = colNote(c);
   });
-  ws.views = [{ state: "frozen", ySplit: 1, xSplit: 3 }];
+  ws.views = [{ state: "frozen", zoomScale: 90, ySplit: 1, xSplit: 9 }]; // panes frozen at J2
   await addDropDowns(ws, rowsNewestFirst.length + 500);
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: EXP_DOWNLOAD_COLUMNS.length } };
   if (into) return new ArrayBuffer(0);
@@ -152,7 +152,7 @@ export async function empWorkbook(rows: Awaited<ReturnType<typeof employeesWithC
   const hdr = ws.getRow(1);
   hdr.font = { bold: true };
   cols.forEach(([h], i) => { hdr.getCell(i + 1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: derived.has(h) ? CALC_COLOUR : FILL_COLOUR } }; });
-  ws.views = [{ state: "frozen", ySplit: 1 }];
+  ws.views = [{ state: "frozen", zoomScale: 90, ySplit: 1, xSplit: 10 }]; // panes frozen at K2
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
   addEmpActionList(ws, 1, rows.length + 300); // Action drop-down, with room for new employees added at the bottom
   await addDropDowns(ws, rows.length + 300);
