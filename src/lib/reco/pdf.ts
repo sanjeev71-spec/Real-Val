@@ -58,6 +58,8 @@ function columnOf(p: Piece, cols: Column[]): number {
     return best;
   };
   if (MONEY.test(p.str)) return nearest((c) => c.kind === "money");
+  // a voucher / bill number can start far left of its heading ("Vch No."): place it by where it ends
+  if (/\d/.test(p.str) && !p.str.includes(" ")) { const i = nearest((c) => c.kind === "text" && /\b(no|number|ref)\b/i.test(c.name)); if (i >= 0 && Math.abs(p.right - cols[i].right) < p.h * 3) return i; }
   if (/^\d+$/.test(p.str)) { const i = nearest((c) => c.kind === "text"); if (i >= 0 && Math.abs(p.right - cols[i].right) < p.h * 4) return i; }
   let at = 0;
   cols.forEach((c, i) => { if (c.kind !== "money" && p.x >= c.x - p.h * 1.5) at = i; });
@@ -116,7 +118,9 @@ export function pdfStatement(pages: PdfWord[][]): PdfStatement {
 
       if (/opening balance/i.test(said)) { add(); last = null; continue; }
       if (/closing balance/i.test(said)) { closed = true; last = null; continue; }
-      const onlyAmounts = hasMoney && cells.every((v) => v === "" || typeof v === "number");
+      // a cancelled voucher has no amount, and its narration must not join the entry above
+      if (/\(cancelled\)/i.test(said)) { last = null; continue; }
+      const onlyAmounts = hasMoney && cells.every((v) => v === "" || typeof v === "number" || /^(grand )?total ?:?$/i.test(String(v).trim()));
       if (onlyAmounts) { if (!closed && !printed) printed = cells.map((v) => (typeof v === "number" ? v : 0)); last = null; continue; }
       if (closed) continue;
       if (hasMoney && date) {

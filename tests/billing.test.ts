@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { pdfStatement } from "@/lib/reco/pdf";
 import { billKey, billOf, parseStatement, reconcile, type ExpLine } from "@/lib/reco/statement";
 
 const line = (doc: string, gross: number, gst: number, billNo = ""): ExpLine => ({
@@ -29,5 +30,19 @@ describe("billing reconciliation", () => {
     expect(sheet("Matched").map((m) => [m[3], m[1], m[13]])).toEqual([["4", "AMOUNT DIFFERS", 82], ["2", "Bill No and amount", 0], ["3", "Bill No and amount", 0]]);
     expect(sheet("In statement not in Exp").map((x) => x[3])).toEqual(["A/99"]);
     expect(sheet("In Exp not in statement")).toEqual([]);
+  });
+});
+
+describe("Tally sales register in PDF", () => {
+  const w = (x: number, y: number, str: string, width = str.length * 4.5) => ({ x, y, w: width, h: 9, str });
+  it("reads a voucher number that starts left of its heading, and leaves out cancelled and total lines", () => {
+    const { grid } = pdfStatement([[
+      w(95, 100, "Date"), w(173, 100, "Particulars"), w(333, 100, "Vch Type"), w(534, 100, "Vch No.", 30), w(727, 100, "Debit", 30), w(848, 100, "Credit", 30),
+      w(88, 120, "8-May-26"), w(155, 120, "AR LAND CRAFT"), w(333, 120, "Sales"), w(486, 120, "TR/GN/26-27/02", 70), w(690, 120, "1,63,716.00", 62),
+      w(88, 140, "17-Aug-26"), w(174, 140, "(cancelled)"), w(333, 140, "Sales"), w(486, 140, "TR/GN/26-27/05", 70),
+      w(174, 150, "Being Client Name- Someone"),
+      w(600, 170, "Total:", 28), w(690, 170, "1,63,716.00", 62),
+    ]]);
+    expect(grid.slice(1)).toEqual([["8-May-26", "AR LAND CRAFT", "Sales", "TR/GN/26-27/02", 163716, ""]]);
   });
 });
