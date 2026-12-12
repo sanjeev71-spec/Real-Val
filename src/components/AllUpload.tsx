@@ -2,7 +2,7 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
-import { MAX_UPLOAD_BYTES, tooLarge } from "@/lib/uploadLimit";
+import { tooLarge } from "@/lib/uploadLimit";
 import { allUploadCheckAction, allUploadCommitAction, type AllCommitResult, type AllSheetResult } from "@/app/actions";
 
 const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
@@ -24,20 +24,21 @@ export function AllUpload() {
   const [note, setNote] = useState<string | null>(null);
   const [trimming, setTrimming] = useState(false);
 
-  /** A file over the limit is trimmed here in the browser: values only, the rows the upload reads (the first 500 of each sheet). */
+  /** The file is prepared here in the browser: values only, without the rows a filter has hidden, and no more rows than the upload reads (500 a sheet). */
   const choose = async () => {
     reset(); setSlim(null); setNote(null);
     const f = fileRef.current?.files?.[0];
-    if (!f || f.size <= MAX_UPLOAD_BYTES) return;
+    if (!f) return;
     setTrimming(true);
     try {
       const { slimWorkbook } = await import("@/lib/slimUpload");
       const r = await slimWorkbook(await f.arrayBuffer());
       const small = new File([r.data as BlobPart], f.name, { type: f.type });
       setSlim(small);
-      const sheets = Object.keys(r.rows).map((k) => r.found[k] > r.rows[k] ? `${k}: the first ${r.rows[k]} of ${r.found[k]} rows` : `${k}: ${r.rows[k]} row(s)`).join(" · ");
+      const sheets = Object.keys(r.rows).map((k) => `${k}: ${r.found[k] > r.rows[k] ? `the first ${r.rows[k]} of ${r.found[k]} rows` : `${r.rows[k]} row(s)`}`).join(" · ");
       const over = Object.keys(r.rows).some((k) => r.found[k] > r.rows[k]);
-      setNote(`${f.name} is ${(f.size / 1_000_000).toFixed(1)} MB, so it was trimmed here to ${(small.size / 1_000_000).toFixed(2)} MB before sending (formatting removed, empty rows left out). Sent — ${sheets}.${over ? " One upload reads at most 500 rows per sheet: delete the rows you do not want to upload now, or upload the rest in another file." : ""}`);
+      const hid = Object.entries(r.hidden).filter(([, n]) => n > 0).map(([k, n]) => `${k}: ${n}`).join(", ");
+      setNote(`${f.name} (${(f.size / 1_000_000).toFixed(1)} MB) was prepared here before sending (${(small.size / 1_000_000).toFixed(2)} MB): formatting and empty rows are left out${hid ? `, and so are the rows your filter hides (${hid})` : ""}. Sent — ${sheets}.${over ? " One upload reads at most 500 rows per sheet: filter or delete down to the rows you want to upload, or upload the rest in another file." : ""}`);
     } catch (e) { setMsg(e instanceof Error ? e.message : "The file could not be read"); }
     setTrimming(false);
   };
@@ -72,7 +73,7 @@ export function AllUpload() {
       <div className="card space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <input ref={fileRef} type="file" accept=".xlsx" className="text-sm" onChange={choose} />
-          {trimming && <span className="text-sm text-[var(--muted)]">Trimming the file… (a large file can take about half a minute)</span>}
+          {trimming && <span className="text-sm text-[var(--muted)]">Preparing the file… (a large file can take about half a minute)</span>}
         </div>
         {note && <p className="text-sm text-amber-800">{note}</p>}
         <div className="flex flex-wrap items-center gap-4 text-sm">

@@ -9,7 +9,7 @@ function rowsOfSheet(ws: ExcelJS.Worksheet): Record<string, unknown>[] {
   ws.getRow(1).eachCell({ includeEmpty: true }, (c, i) => (header[i - 1] = str(c.text)));
   const out: Record<string, unknown>[] = [];
   ws.eachRow((r, i) => {
-    if (i === 1) return;
+    if (i === 1 || r.hidden) return; // a row hidden by a filter is not part of what is uploaded
     if (/^total \(/i.test(str(r.getCell(1).text))) return; // the Total row of the Director pack Bkg Data sheet
     const o: Record<string, unknown> = {};
     header.forEach((h, j) => {

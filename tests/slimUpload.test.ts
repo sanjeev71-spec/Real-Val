@@ -42,4 +42,16 @@ describe("slim upload file", () => {
     expect(slim.rows).toEqual({ Exp: 10 });
     expect(slim.found).toEqual({ Exp: 40 });
   });
+  it("leaves out rows a filter has hidden", async () => {
+    const wb = new ExcelJS.Workbook();
+    const exp = wb.addWorksheet("Exp");
+    exp.addRow(["DocNo", "Gross"]);
+    for (let i = 0; i < 6; i++) { const r = exp.addRow([`R${i}`, i + 1]); if (i !== 2) r.hidden = true; }
+    const buf = new Uint8Array((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+    const slim = await slimWorkbook(ab);
+    expect(slim.rows).toEqual({ Exp: 1 });
+    expect(slim.hidden).toEqual({ Exp: 5 });
+    expect((await parseCombined(ab)).exp!.map((r) => r.DocNo)).toEqual(["R2"]); // the server leaves hidden rows out as well
+  });
 });
