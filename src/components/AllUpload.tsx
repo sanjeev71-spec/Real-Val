@@ -2,7 +2,7 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
-import { tooLarge } from "@/lib/uploadLimit";
+import { MAX_UPLOAD_BYTES, tooLarge } from "@/lib/uploadLimit";
 import { allUploadCheckAction, allUploadCommitAction, type AllCommitResult, type AllSheetResult } from "@/app/actions";
 
 const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
@@ -20,10 +20,31 @@ export function AllUpload() {
   const [msg, setMsg] = useState<string | null>(null);
   const [done, setDone] = useState<AllCommitResult["done"] | null>(null);
   const [pending, start] = useTransition();
+  const [slim, setSlim] = useState<File | null>(null); // the trimmed copy sent instead of a file over the hosting limit
+  const [note, setNote] = useState<string | null>(null);
+  const [trimming, setTrimming] = useState(false);
+
+  /** A file over the limit is trimmed here in the browser: values only, the rows the upload reads (the first 500 of each sheet). */
+  const choose = async () => {
+    reset(); setSlim(null); setNote(null);
+    const f = fileRef.current?.files?.[0];
+    if (!f || f.size <= MAX_UPLOAD_BYTES) return;
+    setTrimming(true);
+    try {
+      const { slimWorkbook } = await import("@/lib/slimUpload");
+      const r = await slimWorkbook(await f.arrayBuffer());
+      const small = new File([r.data as BlobPart], f.name, { type: f.type });
+      setSlim(small);
+      const sheets = Object.keys(r.rows).map((k) => r.found[k] > r.rows[k] ? `${k}: the first ${r.rows[k]} of ${r.found[k]} rows` : `${k}: ${r.rows[k]} row(s)`).join(" · ");
+      const over = Object.keys(r.rows).some((k) => r.found[k] > r.rows[k]);
+      setNote(`${f.name} is ${(f.size / 1_000_000).toFixed(1)} MB, so it was trimmed here to ${(small.size / 1_000_000).toFixed(2)} MB before sending (formatting removed, empty rows left out). Sent — ${sheets}.${over ? " One upload reads at most 500 rows per sheet: delete the rows you do not want to upload now, or upload the rest in another file." : ""}`);
+    } catch (e) { setMsg(e instanceof Error ? e.message : "The file could not be read"); }
+    setTrimming(false);
+  };
 
   const form = () => {
     const fd = new FormData();
-    const f = fileRef.current?.files?.[0];
+    const f = slim ?? fileRef.current?.files?.[0];
     if (f) fd.append("file", f);
     fd.append("includeEmp", inc.Emp ? "1" : "0");
     fd.append("includeBkg", inc.Bkg ? "1" : "0");
@@ -35,7 +56,7 @@ export function AllUpload() {
   const reset = () => { setSheets(null); setDone(null); setMsg(null); };
   /** Runs an upload call, showing a message (not a crashed page) when the file is too large or the call fails. */
   const send = (call: () => Promise<void>, failed: string) => {
-    const f = fileRef.current?.files?.[0];
+    const f = slim ?? fileRef.current?.files?.[0];
     const big = f && tooLarge(f);
     if (big) { reset(); setMsg(big); return; }
     start(async () => {
@@ -50,8 +71,10 @@ export function AllUpload() {
     <div className="space-y-4">
       <div className="card space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <input ref={fileRef} type="file" accept=".xlsx" className="text-sm" onChange={reset} />
+          <input ref={fileRef} type="file" accept=".xlsx" className="text-sm" onChange={choose} />
+          {trimming && <span className="text-sm text-[var(--muted)]">Trimming the file… (a large file can take about half a minute)</span>}
         </div>
+        {note && <p className="text-sm text-amber-800">{note}</p>}
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <span className="font-semibold">Sheets to apply:</span>
           {(["Emp", "Bkg", "Exp"] as const).map((k) => (
@@ -61,12 +84,12 @@ export function AllUpload() {
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={allowAdd} onChange={(e) => { setAllowAdd(e.target.checked); reset(); }} /> May add new Bkg / Exp rows</label>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button className="btn" disabled={pending} onClick={() => send(async () => {
+          <button className="btn" disabled={pending || trimming} onClick={() => send(async () => {
             const r = await allUploadCheckAction(form());
             if (!r.ok) { setMsg(r.message ?? "Error"); setSheets(null); return; }
             setSheets(r.sheets ?? []); setMsg(null); setDone(null);
           }, "The file could not be checked. Reload the page and try again.")}>Check file</button>
-          <button className="btn btn-primary" disabled={pending || !sheets || bad || todo === 0} onClick={() => {
+          <button className="btn btn-primary" disabled={pending || trimming || !sheets || bad || todo === 0} onClick={() => {
             if (!confirm(`Apply ${todo} change(s) now, in the order Emp, Bkg, Exp?`)) return;
             send(async () => {
               const r = await allUploadCommitAction(form());

@@ -75,23 +75,23 @@ export async function expWorkbook(rowsNewestFirst: Row[], remarks: Map<number, s
   const wb = into ?? new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Exp");
   const dates = new Set(["PayDate", "ValueDate", "Chq/UTR Date"]);
-  ws.columns = EXP_DOWNLOAD_COLUMNS.map((c) => {
+  // the grey / yellow fills go on the cells of the data rows only: a column style would paint every row of the sheet, down to the 10 lakh-th
+  const fills = EXP_DOWNLOAD_COLUMNS.flatMap((c, i): [number, ExcelJS.Fill][] => {
     const kind = kindOfCol(c);
-    const style: Partial<ExcelJS.Style> = {};
-    if (dates.has(c)) style.numFmt = "dd-mm-yyyy";
-    if (kind === "calc") style.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CALC_CELL_COLOUR } };
-    if (kind === "remark") style.fill = { type: "pattern", pattern: "solid", fgColor: { argb: REMARK_COLOUR } };
-    return { header: c, key: c, width: c === EXP_REMARK_COL ? 38 : Math.max(10, c.length + 2), style };
+    const argb = kind === "calc" ? CALC_CELL_COLOUR : kind === "remark" ? REMARK_COLOUR : null;
+    return argb ? [[i + 1, { type: "pattern", pattern: "solid", fgColor: { argb } }]] : [];
   });
+  ws.columns = EXP_DOWNLOAD_COLUMNS.map((c) => ({ header: c, key: c, width: c === EXP_REMARK_COL ? 38 : Math.max(10, c.length + 2), style: dates.has(c) ? { numFmt: "dd-mm-yyyy" } : {} }));
   for (const r of [...rowsNewestFirst].reverse()) {
     const id = Number(r.id);
-    ws.addRow(Object.fromEntries(EXP_DOWNLOAD_COLUMNS.map((c) => {
+    const added = ws.addRow(Object.fromEntries(EXP_DOWNLOAD_COLUMNS.map((c) => {
       if (c === EXP_REMARK_COL) return [c, remarks.get(id) ?? null];
       if (c === EXP_GROUP_COL) return [c, null];
       if (c === "DocNo") return [c, r.DocNo || (Number.isFinite(id) ? id : null)];
       if (stored && stored.has(id) && (c === "Emp" || c === "Project")) return [c, c === "Emp" ? stored.get(id)!.emp : stored.get(id)!.project];
       return [c, dates.has(c) && typeof r[c] === "string" ? new Date(`${r[c]}T00:00:00Z`) : r[c] ?? null];
     })));
+    for (const [i, fill] of fills) added.getCell(i).fill = fill;
   }
   const hdr = ws.getRow(1);
   hdr.font = { bold: true };
