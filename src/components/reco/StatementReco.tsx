@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { statementRecoAction } from "@/app/reports/reco/actions";
+import { addStatementLinesAction, statementRecoAction, type AddReply } from "@/app/reports/reco/actions";
 import { fmtNum } from "@/lib/format";
 import type { Result } from "@/lib/reco/grid";
 import type { PdfStatement } from "@/lib/reco/pdf";
@@ -8,6 +8,9 @@ import { parseStatement, type StatementOptions } from "@/lib/reco/statement";
 import { readSheets, type FileSheet } from "./files";
 import { readPdfStatement } from "./pdfFile";
 import { ResultView } from "./ResultView";
+import type { Sheet } from "@/lib/reco/grid";
+
+const NOT_IN_EXP = "In statement not in Exp";
 
 export function StatementReco({ modes, heads }: { modes: string[]; heads: string[] }) {
   const [sheets, setSheets] = useState<FileSheet[]>([]);
@@ -22,10 +25,17 @@ export function StatementReco({ modes, heads }: { modes: string[]; heads: string
   const [read, setRead] = useState("");
   const [pending, start] = useTransition();
   const [pdf, setPdf] = useState<PdfStatement | null>(null);
-  const clear = () => { setResult(null); setMsg(""); setRead(""); };
+  const [fileName, setFileName] = useState("");
+  const [eitherWay, setEitherWay] = useState(false); // a single Amount column: money in or out is not known
+  const [ticked, setTicked] = useState<Set<number>>(new Set());
+  const [added, setAdded] = useState<Set<number>>(new Set());
+  const [asked, setAsked] = useState<AddReply | null>(null);
+  const [outcome, setOutcome] = useState<AddReply | null>(null);
+  const [adding, startAdd] = useTransition();
+  const clear = () => { setResult(null); setMsg(""); setRead(""); setTicked(new Set()); setAdded(new Set()); setAsked(null); setOutcome(null); };
 
   const pick = async (file?: File) => {
-    clear(); setSheets([]); setSheet(0); setPdf(null);
+    clear(); setSheets([]); setSheet(0); setPdf(null); setFileName(file?.name ?? "");
     if (!file) return;
     setReading(true);
     try {
@@ -43,12 +53,26 @@ export function StatementReco({ modes, heads }: { modes: string[]; heads: string
     clear();
     let parsed: ReturnType<typeof parseStatement>;
     try { parsed = parseStatement(sheets[sheet].grid, { debitIsIn, amountIs }); } catch (e) { return setMsg(e instanceof Error ? e.message : "Could not read the statement"); }
+    setEitherWay(parsed.lines.some((l) => l.either));
     setRead(`Heading found on row ${parsed.headerRow}; columns used: ${parsed.columns.join(", ")}. ${parsed.lines.length} line(s) read.`);
     start(async () => {
       const r = await statementRecoAction(parsed.lines, f, days);
       if (r.ok) setResult(r.result); else setMsg(r.message);
     });
   };
+
+  const notInExp = (): Sheet | undefined => result?.sheets.find((x) => x.name === NOT_IN_EXP);
+  const tickRows = (rows: number[], on: boolean) => { setAsked(null); setOutcome(null); setTicked((t) => { const n = new Set(t); rows.forEach((r) => (on ? n.add(r) : n.delete(r))); return n; }); };
+  const chosen = () => [...ticked].sort((a, b) => a - b).flatMap((n) => {
+    const r = notInExp()?.rows[n];
+    return r ? [{ row: Number(r[0]), date: String(r[1]), particulars: String(r[2] ?? ""), ref: String(r[3] ?? ""), value: Number(r[4]) }] : [];
+  });
+  const addLines = (commit: boolean) => startAdd(async () => {
+    const reply = await addStatementLinesAction(chosen(), { mode: f.mode, fileName }, commit);
+    if (!commit) return setAsked(reply);
+    setOutcome(reply);
+    if (reply.ok) { setAdded((a) => new Set([...a, ...ticked])); setTicked(new Set()); setAsked(null); } else setAsked(null);
+  });
 
   const select = (id: "mode" | "head", label: string, list: string[]) => (
     <div><label className="label" htmlFor={id}>{label}</label>
@@ -101,7 +125,34 @@ export function StatementReco({ modes, heads }: { modes: string[]; heads: string
         {read && <p className="text-sm text-[var(--muted)]">{read}</p>}
       </div>
       {msg && <div className="card border-red-300 bg-red-50 text-sm text-red-800">{msg}</div>}
-      {result && <ResultView result={result} fileName="Statement-reco" />}
+      {result && <ResultView result={result} fileName="Statement-reco" tick={{
+        sheet: NOT_IN_EXP, ticked, done: added, onTick: tickRows,
+        below: (
+          <div className="card space-y-2 text-sm">
+            {eitherWay
+              ? <p className="text-amber-800">This statement has one Amount column, so money in and money out cannot be told apart. Choose “Money received” or “Money paid” above and reconcile again to add lines to Exp.</p>
+              : <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-semibold">{ticked.size} ticked</span>
+                  <button className="btn btn-primary" disabled={!ticked.size || adding} onClick={() => addLines(false)}>Add ticked lines to Exp</button>
+                  <span className="text-[var(--muted)]">Date, amount, receipt / payment, narration and Chq / UTR no. come from the statement{f.mode ? `, Mode is ${f.mode}` : ", Mode is left blank"}. Head, Emp and the other details are left blank: fill them on the Exp page (Data exceptions lists what is missing).</span>
+                </div>
+                {asked && (
+                  <div className={`space-y-2 rounded border p-3 ${asked.ok ? "border-sky-300 bg-sky-50" : "border-red-300 bg-red-50 text-red-800"}`}>
+                    {asked.errors.map((e) => <div key={e}>{e}</div>)}
+                    {asked.warnings.map((w) => <div key={w} className="text-amber-800">{w}</div>)}
+                    {asked.ok && <>
+                      <div>{asked.direct ? `${asked.count} new Exp entr${asked.count === 1 ? "y" : "ies"} will be added now.` : `${asked.count} new Exp entr${asked.count === 1 ? "y" : "ies"} will be sent to the Master for approval.`}{asked.warnings.length > 0 && " Some look like entries already in Exp (see above); untick those if they are the same."}</div>
+                      <button className="btn btn-primary" disabled={adding} onClick={() => addLines(true)}>{asked.direct ? `Yes, add ${asked.count}` : `Yes, send ${asked.count} for approval`}</button>
+                    </>}
+                  </div>
+                )}
+                {adding && <span className="text-[var(--muted)]">Working…</span>}
+                {outcome && <div className={outcome.ok ? "text-emerald-700" : "text-red-700"}>{[...outcome.done, ...outcome.errors].map((x) => <div key={x}>{x}</div>)}</div>}
+              </>}
+          </div>
+        ),
+      }} />}
     </div>
   );
 }

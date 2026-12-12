@@ -14,7 +14,7 @@ export default async function StatementRecoPage() {
         <h1 className="h1">Statement reconciliation</h1>
         <p className="text-sm text-[var(--muted)]">
           A bank book, bank statement or a builder / broker / vendor statement against Exp. Lines are matched on Chq / UTR no., date and amount (Gross + GST − TDS), and on several lines adding up to one.
-          Nothing is saved or changed. A PDF made by Tally or a bank can be chosen directly; scanned PDFs cannot be read.
+          Nothing is saved unless you tick lines under “In statement not in Exp” and add them to Exp (Head, Emp and the other details stay blank for you to fill in; a Master adds them at once, an Admin’s go to the Master for approval). A PDF made by Tally or a bank can be chosen directly; scanned PDFs cannot be read.
         </p>
       </div>
       <StatementReco modes={modes} heads={heads} />
