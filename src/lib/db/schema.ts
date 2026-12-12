@@ -99,6 +99,7 @@ export const expEntries = pgTable("exp_entries", {
   emp: text("emp"), // "Name~Code"; defaults from the booking, can be changed
   relatedEmpName: text("related_emp_name"),
   expMonth: text("exp_month"), // yyyy-mm typed on upload; blank = taken from PayDate
+  billNo: text("bill_no"), // bill / invoice number (Mode Billing); the document number stays automatic
   // cheque / UTR details (used when Mode = Chq)
   purpose: text("purpose"),
   paymentMode: text("payment_mode"),

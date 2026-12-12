@@ -31,11 +31,11 @@ export async function reconcileExp(lines: StLine[], f: ExpFilter, days: number):
     if (party && ![e.narration, e.remarks, e.emp, e.relatedEmpName, client].some((v) => text(v).toLowerCase().includes(party))) continue;
     exp.push({
       doc: text(e.docNo) || `#${e.id}`, payDate: text(e.payDate), valueDate: text(e.valueDate), head: text(e.head), mode: text(e.mode),
-      narration: text(e.narration), rp: text(e.rp), gross: e.gross ?? 0, gst: e.gst ?? 0, tds: e.tds ?? 0, ref: text(e.instrNo), bkgId: text(e.bkgId), client, emp: text(e.emp),
+      narration: text(e.narration), rp: text(e.rp), gross: e.gross ?? 0, gst: e.gst ?? 0, tds: e.tds ?? 0, ref: text(e.instrNo), bkgId: text(e.bkgId), client, emp: text(e.emp), billNo: text(e.billNo),
     });
   }
   const chosen = [f.mode && `Mode ${f.mode}`, f.head && `Head ${f.head}`, ids.size && `BkgID ${[...ids].join(", ")}`, f.party && `Party "${f.party}"`].filter(Boolean).join(", ");
-  return reconcile(lines, exp, { days, title: `Statement vs Exp (${chosen})` });
+  return reconcile(lines, exp, { days, title: `Statement vs Exp (${chosen})`, billing: mode === "billing" });
 }
 
 export async function reconcileOperations(file: { bookings: OpsBooking[]; receipts: OpsReceipt[] }, filter: { builder?: string; erps?: string[] }): Promise<Result> {

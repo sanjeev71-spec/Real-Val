@@ -1,6 +1,6 @@
 // Filters of the Exp list (used by the page and by the Excel download, so both show the same rows).
 export const EXP_TEXT_FILTERS: [key: string, label: string][] = [
-  ["doc", "Document number"], ["director", "Director"], ["emp", "Employee"], ["bkg", "BkgID"], ["client", "Client"], ["project", "Project"], ["narration", "Narration"],
+  ["doc", "Document / Bill number"], ["director", "Director"], ["emp", "Employee"], ["bkg", "BkgID"], ["client", "Client"], ["project", "Project"], ["narration", "Narration"],
 ];
 export const EXP_FILTER_KEYS = ["head", "mode", "rp", "gross", "from", "to", ...EXP_TEXT_FILTERS.map(([k]) => k)];
 
@@ -37,7 +37,7 @@ export function filterExp<T extends Row>(rows: T[], q: Record<string, string | u
   const has = (a: unknown, b: string) => !b || text(a).includes(b);
   return rows.filter((r) => {
     if (!exact(r.Head, v("head")) || !exact(r.Mode, v("mode")) || !exact(r["R/P"], v("rp"))) return false;
-    if (!has(r.DocNo, v("doc"))) return false;
+    if (!has(r.DocNo, v("doc")) && !has(r["Bill No"], v("doc"))) return false;
     if (v("director") && !nameOnly(r.Director).includes(v("director"))) return false;
     if (v("emp") && !nameOnly(r.Emp).includes(v("emp"))) return false;
     if (!has(r.BkgID, v("bkg")) || !has(r.Client, v("client")) || !has(r.Project, v("project")) || !has(r.Narration, v("narration"))) return false;

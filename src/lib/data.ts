@@ -213,7 +213,7 @@ export async function expContext() {
 export const expInputOf = (e: typeof s.expEntries.$inferSelect): ExpInput => ({
   docNo: e.docNo, payDate: e.payDate, valueDate: e.valueDate, head: e.head, mode: e.mode, narration: e.narration, rp: e.rp,
   gross: e.gross, gst: e.gst, tds: e.tds, branch: e.branch, emp: e.emp, bkgId: e.bkgId, project: e.project, remarks: e.remarks,
-  purpose: e.purpose, paymentMode: e.paymentMode, instrNo: e.instrNo, instrDate: e.instrDate, chqBank: e.chqBank, relatedEmpName: e.relatedEmpName, expMonth: e.expMonth,
+  purpose: e.purpose, paymentMode: e.paymentMode, instrNo: e.instrNo, instrDate: e.instrDate, chqBank: e.chqBank, relatedEmpName: e.relatedEmpName, expMonth: e.expMonth, billNo: e.billNo,
 });
 
 /** Every Exp entry with its calculated columns, latest pay date first (entries without a date last); the lines of a document are kept together. */

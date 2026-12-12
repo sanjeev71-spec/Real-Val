@@ -29,7 +29,7 @@ export default async function ExpDocument({ params }: { params: Promise<{ id: st
   const first = rows[0];
   const lines: DocLine[] = rows.map((e, i) => ({
     id: e.id, payDate: e.payDate, valueDate: e.valueDate, head: e.head, mode: e.mode, rp: e.rp, gross: e.gross, gst: e.gst, tds: e.tds,
-    branch: e.branch, bkgId: e.bkgId, emp: e.emp ?? (calc[i].Emp as string), project: e.project, narration: e.narration, remarks: e.remarks,
+    branch: e.branch, bkgId: e.bkgId, emp: e.emp ?? (calc[i].Emp as string), project: e.project, narration: e.narration, remarks: e.remarks, billNo: e.billNo,
     purpose: e.purpose, paymentMode: e.paymentMode, instrNo: e.instrNo, instrDate: e.instrDate, chqBank: e.chqBank,
   }));
   const header = { docNo: base, payDate: first.payDate, valueDate: first.valueDate, mode: first.mode, branch: first.branch, narration: first.narration };

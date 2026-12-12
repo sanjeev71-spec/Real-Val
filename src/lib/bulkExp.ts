@@ -31,7 +31,7 @@ export interface ExpBulkCheck {
 export const DEFAULT_BRANCH = "Noida";
 const key = (v: unknown) => String(v ?? "").trim().toLowerCase();
 const LABEL: Record<string, string> = {
-  payDate: "Pay date", valueDate: "Value date", head: "Head", mode: "Mode", rp: "R/P", gross: "Gross", gst: "GST", tds: "TDS", branch: "Branch", bkgId: "BkgID", emp: "Emp", relatedEmpName: "RelatedEmpName", expMonth: "ExpMonth",
+  payDate: "Pay date", valueDate: "Value date", head: "Head", mode: "Mode", rp: "R/P", gross: "Gross", gst: "GST", tds: "TDS", branch: "Branch", bkgId: "BkgID", emp: "Emp", relatedEmpName: "RelatedEmpName", expMonth: "ExpMonth", billNo: "Bill No",
   project: "Project", narration: "Narration", remarks: "Remarks", purpose: "Purpose", paymentMode: "PaymentMode", instrNo: "Chq/UTR No", instrDate: "Chq/UTR Date", chqBank: "Bank Name",
 };
 

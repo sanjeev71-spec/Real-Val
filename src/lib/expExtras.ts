@@ -13,7 +13,7 @@ export interface HistoryItem {
 const FIELD_LABEL: Record<string, string> = {
   head: "Head", mode: "Mode", rp: "R/P", gross: "Gross", gst: "GST", tds: "TDS", bkgId: "BkgID", emp: "Employee", project: "Project", narration: "Narration",
   remarks: "Remarks", payDate: "Pay date", valueDate: "Value date", branch: "Branch", purpose: "Purpose", paymentMode: "PaymentMode", instrNo: "Chq/UTR No",
-  instrDate: "Chq/UTR Date", chqBank: "Bank", relatedEmpName: "Related Emp Name", expMonth: "ExpMonth",
+  instrDate: "Chq/UTR Date", chqBank: "Bank", relatedEmpName: "Related Emp Name", expMonth: "ExpMonth", billNo: "Bill No",
 };
 const norm = (v: unknown) => (v === null || v === undefined || v === "" ? "" : String(v));
 

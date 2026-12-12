@@ -33,7 +33,7 @@ const COLS: { k: string; label: string; w: number; right?: boolean }[] = [
   { k: "gross", label: "Gross", w: 120, right: true }, { k: "gst", label: "GST", w: 90, right: true }, { k: "tds", label: "TDS", w: 90, right: true },
   { k: "bkgId", label: "BkgID", w: 120 }, { k: "_who", label: "Client · Project (from booking)", w: 230 },
   { k: "emp", label: "Employee", w: 230 }, { k: "project", label: "Project (no booking)", w: 170 },
-  { k: "narration", label: "Narration", w: 240 }, { k: "remarks", label: "Remarks", w: 180 },
+  { k: "narration", label: "Narration", w: 240 }, { k: "remarks", label: "Remarks", w: 180 }, { k: "billNo", label: "Bill No", w: 160 },
   { k: "payDate", label: "Pay date", w: 140 }, { k: "valueDate", label: "Value date", w: 140 }, { k: "branch", label: "Branch", w: 120 },
   { k: "purpose", label: "Purpose *", w: 150 }, { k: "paymentMode", label: "PaymentMode *", w: 140 }, { k: "chqBank", label: "Bank", w: 160 },
   { k: "instrNo", label: "Chq / UTR No *", w: 170 }, { k: "instrDate", label: "Chq / UTR Date *", w: 150 },
@@ -95,7 +95,7 @@ export function ExpDocForm(p: ExpDocFormProps) {
   const addLine = () =>
     setLines((ls) => {
       const last = ls[ls.length - 1];
-      return [...ls, { payDate: last?.payDate ?? header.payDate, valueDate: last?.valueDate ?? header.valueDate, rp: last?.rp ?? "Receipt", head: last?.head ?? null, mode: last?.mode ?? header.mode, branch: last?.branch ?? header.branch, gross: null, gst: null, tds: null, bkgId: null, emp: null, project: null, narration: last?.narration ?? header.narration, remarks: null }];
+      return [...ls, { payDate: last?.payDate ?? header.payDate, valueDate: last?.valueDate ?? header.valueDate, rp: last?.rp ?? "Receipt", head: last?.head ?? null, mode: last?.mode ?? header.mode, branch: last?.branch ?? header.branch, gross: null, gst: null, tds: null, bkgId: null, emp: null, project: null, narration: last?.narration ?? header.narration, remarks: null, billNo: last?.billNo ?? null }];
     });
   const dupLine = (i: number) =>
     setLines((ls) => {
@@ -274,7 +274,7 @@ Unsaved edits on this page are not kept.`)) return;
         {pasteOpen && (
           <div className="mx-5 mt-3 rounded-lg border border-[var(--line)] bg-slate-50 p-3">
             <p className="text-xs text-[var(--muted)]">
-              Copy the rows in Excel and paste them here (up to 300 lines). With a header row (Head, R/P, Gross, GST, TDS, BkgID, Employee, Narration, Remarks, Project, Mode, Pay date, Branch, Purpose, PaymentMode, Bank, Chq/UTR No, Chq/UTR Date) the columns are matched by name.
+              Copy the rows in Excel and paste them here (up to 300 lines). With a header row (Head, R/P, Gross, GST, TDS, BkgID, Employee, Narration, Remarks, Bill No, Project, Mode, Pay date, Branch, Purpose, PaymentMode, Bank, Chq/UTR No, Chq/UTR Date) the columns are matched by name.
               Without one, the order is: Head, R/P, Gross, GST, TDS, BkgID, Employee, Narration, Remarks.
             </p>
             <textarea className="input mt-2 h-32 w-full font-mono text-xs" value={pasteText} onChange={(e) => setPasteText(e.target.value)} placeholder="Paste here" />

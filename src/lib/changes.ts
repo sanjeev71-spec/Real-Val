@@ -32,9 +32,9 @@ export const ACTION_LABEL: Record<string, string> = {
 
 // =================================================================== Exp
 
-export const EXP_FIELDS = ["payDate", "valueDate", "head", "mode", "rp", "gross", "gst", "tds", "branch", "bkgId", "emp", "project", "narration", "remarks", "purpose", "paymentMode", "instrNo", "instrDate", "chqBank", "relatedEmpName", "expMonth"] as const;
+export const EXP_FIELDS = ["payDate", "valueDate", "head", "mode", "rp", "gross", "gst", "tds", "branch", "bkgId", "emp", "project", "narration", "remarks", "purpose", "paymentMode", "instrNo", "instrDate", "chqBank", "relatedEmpName", "expMonth", "billNo"] as const;
 /** relatedEmpName is optional: forms do not carry it, so a form edit leaves the stored value alone. */
-export type ExpData = Record<Exclude<(typeof EXP_FIELDS)[number], "relatedEmpName" | "expMonth">, string | number | null> & { relatedEmpName?: string | null; expMonth?: string | null };
+export type ExpData = Record<Exclude<(typeof EXP_FIELDS)[number], "relatedEmpName" | "expMonth" | "billNo">, string | number | null> & { relatedEmpName?: string | null; expMonth?: string | null; billNo?: string | null };
 
 /** Everything normalizeExp looks up, loaded ONCE for a whole file (a file of 400 rows otherwise needs thousands of queries and times out). */
 export interface ExpCtx {
@@ -101,6 +101,7 @@ export async function normalizeExp(raw: Record<string, unknown>, selfId?: number
     chqBank: txt(raw.chqBank),
     ...(raw.relatedEmpName !== undefined ? { relatedEmpName: txt(raw.relatedEmpName) } : {}),
     ...(raw.expMonth !== undefined ? { expMonth: txt(raw.expMonth) } : {}),
+    ...(raw.billNo !== undefined ? { billNo: txt(raw.billNo) } : {}),
   };
   const e: Errors = {};
   if (d.expMonth) {
@@ -603,7 +604,16 @@ async function nextDocBase(tx: Tx, mode: string | null): Promise<string> {
   return `${prefix}${String((rows[0]?.n ?? 0) + 1).padStart(5, "0")}`;
 }
 
-const lineValues = (l: ExpDocLine) => Object.fromEntries(EXP_FIELDS.filter((k) => (k !== "relatedEmpName" && k !== "expMonth") || l[k] !== undefined).map((k) => [k, l[k] ?? null]));
+const lineValues = (l: ExpDocLine) => Object.fromEntries(EXP_FIELDS.filter((k) => (k !== "relatedEmpName" && k !== "expMonth" && k !== "billNo") || l[k] !== undefined).map((k) => [k, l[k] ?? null]));
+
+/** A one-line document that gets more lines: its own line becomes -01, so the document reads -01, -02, -03. */
+async function numberFirstLine(tx: Tx, base: string, cur: { id: number; docNo: string | null; lineNo: number | null }[]) {
+  if (cur.length !== 1 || cur[0].lineNo !== null || cur[0].docNo !== base) return;
+  const docNo = lineDocNo(base, 1);
+  if ((await tx.select({ id: s.expEntries.id }).from(s.expEntries).where(eq(s.expEntries.docNo, docNo))).length) return;
+  await tx.update(s.expEntries).set({ docNo, lineNo: 1, updatedAt: new Date() }).where(eq(s.expEntries.id, cur[0].id));
+  cur[0].lineNo = 1;
+}
 
 async function applyExpDoc(tx: Tx, action: string, d: ExpDocData, userId: number): Promise<string> {
   if (action === "create_doc") {
@@ -634,6 +644,7 @@ async function applyExpDoc(tx: Tx, action: string, d: ExpDocData, userId: number
   for (const l of d.lines) {
     if (l.id !== undefined) await tx.update(s.expEntries).set({ ...lineValues(l), updatedAt: new Date() } as never).where(eq(s.expEntries.id, l.id));
   }
+  if (d.lines.some((l) => l.id === undefined) && !gone.length) await numberFirstLine(tx, base, cur);
   let next = Math.max(0, ...cur.map((c) => c.lineNo ?? 0)) + 1;
   for (const l of d.lines.filter((x) => x.id === undefined)) {
     let docNo = lineDocNo(base, next);
@@ -727,6 +738,7 @@ async function applyBulkUpload(tx: Tx, d: ExpUploadData, before: Record<string, 
     const cur = await docLines(tx, a.docBase);
     if (!cur.length) throw new Error(`Document ${a.docBase} no longer exists`);
     if (cur.length + a.lines.length > MAX_DOC_LINES) throw new Error(`Document ${a.docBase} would have more than ${MAX_DOC_LINES} lines`);
+    await numberFirstLine(tx, a.docBase, cur);
     let next = Math.max(0, ...cur.map((c) => c.lineNo ?? 0)) + 1;
     for (const l of a.lines) {
       let docNo = lineDocNo(a.docBase, next);

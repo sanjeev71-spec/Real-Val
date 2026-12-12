@@ -32,6 +32,9 @@ export function StatementReco({ modes, heads }: { modes: string[]; heads: string
   const [asked, setAsked] = useState<AddReply | null>(null);
   const [outcome, setOutcome] = useState<AddReply | null>(null);
   const [adding, startAdd] = useTransition();
+  const [gstRate, setGstRate] = useState(18);
+  const [tdsRate, setTdsRate] = useState(2);
+  const billing = f.mode.toLowerCase() === "billing";
   const clear = () => { setResult(null); setMsg(""); setRead(""); setTicked(new Set()); setAdded(new Set()); setAsked(null); setOutcome(null); };
 
   const pick = async (file?: File) => {
@@ -68,7 +71,7 @@ export function StatementReco({ modes, heads }: { modes: string[]; heads: string
     return r ? [{ row: Number(r[0]), date: String(r[1]), particulars: String(r[2] ?? ""), ref: String(r[3] ?? ""), value: Number(r[4]) }] : [];
   });
   const addLines = (commit: boolean) => startAdd(async () => {
-    const reply = await addStatementLinesAction(chosen(), { mode: f.mode, fileName }, commit);
+    const reply = await addStatementLinesAction(chosen(), { mode: f.mode, fileName, gstRate, tdsRate }, commit);
     if (!commit) return setAsked(reply);
     setOutcome(reply);
     if (reply.ok) { setAdded((a) => new Set([...a, ...ticked])); setTicked(new Set()); setAsked(null); } else setAsked(null);
@@ -135,7 +138,9 @@ export function StatementReco({ modes, heads }: { modes: string[]; heads: string
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="font-semibold">{ticked.size} ticked</span>
                   <button className="btn btn-primary" disabled={!ticked.size || adding} onClick={() => addLines(false)}>Add ticked lines to Exp</button>
-                  <span className="text-[var(--muted)]">Date, amount, receipt / payment, narration and Chq / UTR no. come from the statement{f.mode ? `, Mode is ${f.mode}` : ", Mode is left blank"}. Head, Emp and the other details are left blank: fill them on the Exp page (Data exceptions lists what is missing).</span>
+                  {billing && <label className="flex items-center gap-1.5">GST % included in the amount <input type="number" min={0} max={50} className="input w-20" value={gstRate} onChange={(e) => { setGstRate(+e.target.value); setAsked(null); }} /></label>}
+                  {billing && <label className="flex items-center gap-1.5">TDS % of Gross <input type="number" min={0} max={50} step="0.1" className="input w-20" value={tdsRate} onChange={(e) => { setTdsRate(+e.target.value); setAsked(null); }} /></label>}
+                  <span className="text-[var(--muted)]">Date, amount, receipt / payment, narration and {billing ? "Bill No" : "Chq / UTR no."} come from the statement{billing ? ", the amount is split into Gross and GST, TDS is worked out and Head is Brokerage Recd" : ""}{f.mode ? `, Mode is ${f.mode}` : ", Mode is left blank"}. {billing ? "Emp" : "Head, Emp"} and the other details are left blank: fill them on the Exp page (Data exceptions lists what is missing).</span>
                 </div>
                 {asked && (
                   <div className={`space-y-2 rounded border p-3 ${asked.ok ? "border-sky-300 bg-sky-50" : "border-red-300 bg-red-50 text-red-800"}`}>

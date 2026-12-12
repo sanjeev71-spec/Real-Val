@@ -29,6 +29,7 @@ export interface ExpInput {
   chqBank?: string | null;
   relatedEmpName?: string | null;
   expMonth?: string | null; // typed month (yyyy-mm); blank = from PayDate
+  billNo?: string | null;
 }
 
 export interface BookingRef {
@@ -123,6 +124,7 @@ export function computeExp(e: ExpInput, ctx: ExpContext): ExpRow {
     "Chq/UTR Date": e.instrDate === null || e.instrDate === undefined ? null : serialToIso(isoToSerial(e.instrDate as string)),
     "Bank Name": e.chqBank ?? null,
     RelatedEmpName: e.relatedEmpName ?? null,
+    "Bill No": e.billNo ?? null,
     Rcv_Builder: bk ? bk.Builder : "",
     Rcv_Project: bk ? bk.Project : "",
     Rcv_Status: bk ? bk.FormStatus : "",

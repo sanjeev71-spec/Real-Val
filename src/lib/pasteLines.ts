@@ -18,6 +18,7 @@ const ALIASES: Record<string, string> = {
   branch: "branch",
   "related emp name": "relatedEmpName", relatedempname: "relatedEmpName", "related employee": "relatedEmpName", "related emp": "relatedEmpName",
   expmonth: "expMonth", "exp month": "expMonth",
+  "bill no": "billNo", billno: "billNo", "bill number": "billNo",
   purpose: "purpose", paymentmode: "paymentMode", "payment mode": "paymentMode",
   bank: "chqBank", "bank name": "chqBank", bankname: "chqBank",
   "chq / utr no": "instrNo", "chq/utr no": "instrNo", "chq no": "instrNo", "utr no": "instrNo", utr: "instrNo", "instr no": "instrNo",

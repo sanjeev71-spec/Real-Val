@@ -6,7 +6,7 @@ export const EXP_GROUP_COL = "Group";
 /** Columns that are typed by hand and read by the upload. */
 export const EXP_FILL_COLS = new Set<string>([
   EXP_GROUP_COL, "DocNo", "PayDate", "ValueDate", "Head", "Mode", "Narration", "R/P", "Gross", "GST", "TDS", "Branch", "Emp", "BkgID", "Project",
-  "Remarks", "Purpose", "PaymentMode", "Chq/UTR No", "Chq/UTR Date", "Bank Name", "RelatedEmpName", "ExpMonth",
+  "Remarks", "Purpose", "PaymentMode", "Chq/UTR No", "Chq/UTR Date", "Bank Name", "RelatedEmpName", "ExpMonth", "Bill No",
 ]);
 /** Download: remarks and Group first, then the Exp columns. */
 export const EXP_DOWNLOAD_COLUMNS: string[] = [EXP_REMARK_COL, EXP_GROUP_COL, ...EXP_COLUMNS];

@@ -29,7 +29,7 @@ export default async function ChangePage({ params }: { params: Promise<{ id: str
   const keys = Object.keys(after).filter((k) => !HIDE.has(k) && k !== "changes" && k !== "reassign" && k !== "lines" && k !== "creates" && k !== "updates" && k !== "fileName" && k !== "items" && (canSeePII || !PII.has(k)));
   const lines = Array.isArray(d.lines) ? (d.lines as Record<string, unknown>[]) : null;
   const beforeLines = Array.isArray(before.lines) ? (before.lines as Record<string, unknown>[]) : [];
-  const LINE_COLS = ["docNo", "head", "rp", "mode", "gross", "gst", "tds", "bkgId", "emp", "payDate", "narration", "instrNo", "paymentMode"];
+  const LINE_COLS = ["docNo", "head", "rp", "mode", "gross", "gst", "tds", "bkgId", "emp", "payDate", "narration", "billNo", "instrNo", "paymentMode"];
   const creates = Array.isArray(d.creates) ? (d.creates as { docBase: string | null; lines: Record<string, unknown>[] }[]) : [];
   const updates = Array.isArray(d.updates) ? (d.updates as { id: number; docNo: string; changes: { field: string; from: unknown; to: unknown }[] }[]) : [];
   const bkgUpdates = Array.isArray(d.updates) && cr.entity === "bkg" ? (d.updates as { bkgId: string; changes: { field: string; from: unknown; to: unknown }[] }[]) : [];

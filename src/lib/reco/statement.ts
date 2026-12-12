@@ -1,4 +1,5 @@
 // Statement (bank book, bank statement, builder / broker / vendor statement) against Exp entries. Pure.
+import { splitDocNo } from "../docNo";
 import { amount, dayGap, isoDate, shiftDays, subset, text, type Cell, type Grid, type Result } from "./grid";
 
 export interface StatementOptions {
@@ -7,13 +8,19 @@ export interface StatementOptions {
   /** For a single Amount column: what a positive figure means. "either" = match receipts or payments. */
   amountIs: "in" | "out" | "either";
 }
-export interface StLine { row: number; date: string; particulars: string; ref: string; value: number; either: boolean }
+export interface StLine { row: number; date: string; particulars: string; ref: string; value: number; either: boolean; bill?: string }
 export interface ExpLine {
   doc: string; payDate: string; valueDate: string; head: string; mode: string; narration: string; rp: string;
-  gross: number; gst: number; tds: number; ref: string; bkgId: string; client: string; emp: string;
+  gross: number; gst: number; tds: number; ref: string; bkgId: string; client: string; emp: string; billNo?: string;
 }
 
-interface Cols { date: number; inn: number; out: number; amt: number; ref: number[]; words: number[] }
+export const BILL_PREFIX = /^BL[-\s/]/i; // earlier billing entries carry the bill number as the document number: BL-2627UP047-01
+/** A bill number as compared: no spaces or punctuation, no "BL-" in front. */
+export const billKey = (s: string | null | undefined) => (s ?? "").trim().replace(BILL_PREFIX, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+/** The bill number of an Exp line: the Bill No field, else a document number that starts with "BL-". */
+export const billOf = (billNo: string | null | undefined, doc: string | null | undefined) => (billNo ?? "").trim() || (BILL_PREFIX.test(doc ?? "") ? splitDocNo(doc).base ?? "" : "");
+
+interface Cols { date: number; inn: number; out: number; amt: number; ref: number[]; words: number[]; bill: number }
 
 function columnsOf(head: Cell[], o: StatementOptions): Cols | null {
   const h = head.map((c) => text(c).toLowerCase().replace(/\s+/g, " "));
@@ -30,7 +37,8 @@ function columnsOf(head: Cell[], o: StatementOptions): Cols | null {
   const taken = new Set([date, inn, out, amt]);
   const ref = all(/chq|cheque|utr|ref|instrument|receipt no|vch no|voucher no/).filter((i) => !taken.has(i));
   const words = all(/particular|narration|description|remark|status|detail|party|name|mode/).filter((i) => !taken.has(i) && !ref.includes(i));
-  return { date, inn, out, amt, ref, words };
+  const bill = find(/bill ?(no|num|ref)|invoice ?(no|num)|vch\.? ?no|voucher ?no/);
+  return { date, inn, out, amt, ref, words, bill };
 }
 
 /** Finds the heading row (within the first 40 rows) and reads every line that has a date and an amount. */
@@ -44,7 +52,7 @@ export function parseStatement(grid: Grid, o: StatementOptions): { lines: StLine
     const date = isoDate(r[c.date]);
     if (!date) continue;
     const join = (idx: number[]) => idx.map((j) => text(r[j])).filter(Boolean).join(" / ");
-    const base = { row: i + 1, date, particulars: join(c.words), ref: join(c.ref) };
+    const base = { row: i + 1, date, particulars: join(c.words), ref: join(c.ref), bill: c.bill >= 0 ? text(r[c.bill]) : "" };
     if (c.amt >= 0) {
       const v = amount(r[c.amt]);
       if (v) lines.push({ ...base, value: o.amountIs === "out" ? -v : v, either: o.amountIs === "either" });
@@ -70,13 +78,16 @@ interface St extends StLine { used?: boolean; keys: string[] }
 interface Ex extends ExpLine { used?: boolean; keys: string[] }
 interface Match { st: St[]; ex: Ex[]; how: string; note: string }
 
-export function reconcile(statement: StLine[], exp: ExpLine[], opt: { days: number; title: string }): Result {
+export function reconcile(statement: StLine[], exp: ExpLine[], opt: { days: number; title: string; billing?: boolean }): Result {
   if (!statement.length) throw new Error("The statement has no line with a date and an amount.");
   const dates = statement.map((s) => s.date).sort();
   const from = dates[0], to = dates[dates.length - 1];
   const dated = (e: ExpLine) => e.payDate || e.valueDate;
   const inWindow = (e: ExpLine) => dated(e) !== "" && dated(e) >= shiftDays(from, -opt.days) && dated(e) <= shiftDays(to, opt.days);
   const inPeriod = (e: ExpLine) => dated(e) >= from && dated(e) <= to;
+  const billing = !!opt.billing;
+  // a bill is Gross + GST; TDS is taken off later, when it is paid
+  if (billing) exp = exp.map((e) => ({ ...e, tds: 0 }));
 
   const S: St[] = statement.map((s) => ({ ...s, keys: tokens(`${s.ref} ${s.particulars}`) }));
   const zero = exp.filter((e) => cashOf(e) === 0 && grossOf(e) === 0).length;
@@ -96,6 +107,19 @@ export function reconcile(statement: StLine[], exp: ExpLine[], opt: { days: numb
   };
   const tdsNote = "Statement shows the amount without TDS taken off";
 
+  // billing: all statement lines and all Exp lines of one bill number together (one bill is often booked booking-wise as -01, -02 ...)
+  if (billing) {
+    const byBill = new Map<string, Ex[]>();
+    for (const e of E) { const k = billKey(billOf(e.billNo, e.doc)); if (k.length >= 3) byBill.set(k, [...(byBill.get(k) ?? []), e]); }
+    for (const [k, ex] of byBill) {
+      const st = S.filter((s) => !s.used && billKey(s.bill) === k);
+      if (!st.length) continue;
+      const a = st.reduce((t, s) => t + Math.abs(s.value), 0), b = Math.abs(ex.reduce((t, e) => t + cashOf(e), 0));
+      const lines = ex.length > 1 ? `${ex.length} Exp lines` : "";
+      if (Math.abs(a - b) < 2) take(st, ex, "Bill No and amount", lines);
+      else take(st, ex, "AMOUNT DIFFERS", ["Same Bill No", lines].filter(Boolean).join(", "));
+    }
+  }
   pairs((s, e) => shares(s, e) && same(s, cashOf(e)), "Chq / UTR no. and amount");
   pairs((s, e) => gap(s, e) === 0 && same(s, cashOf(e)), "Date and amount");
   pairs((s, e) => gap(s, e) === 0 && e.tds !== 0 && same(s, grossOf(e)), "Date and gross amount", () => tdsNote);
@@ -122,8 +146,11 @@ export function reconcile(statement: StLine[], exp: ExpLine[], opt: { days: numb
     const st = m.st.reduce((a, s) => a + s.value, 0);
     const ex = m.ex.reduce((a, e) => a + value(m.st[0], e), 0);
     const grossUsed = m.how.toLowerCase().includes("gross");
+    const own = billing ? [...new Set(m.ex.map((e) => billOf(e.billNo, e.doc)).filter(Boolean))] : [];
+    const theirs = billing ? billKey(m.st[0].bill) : "";
+    const note = theirs && own.length && !own.some((x) => billKey(x) === theirs) ? [m.note, `Bill No differs: statement ${m.st[0].bill}, Exp ${own.join(" + ")}`].filter(Boolean).join(". ") : m.note;
     return [
-      i + 1, m.how, m.note, m.st.map((s) => s.row).join(", "), m.st[0].date, m.st.map((s) => s.particulars).join(" + "), st,
+      i + 1, m.how, note, m.st.map((s) => s.row).join(", "), m.st[0].date, m.st.map((s) => s.particulars).join(" + "), st,
       m.ex.map((e) => e.doc).join(" + "), m.ex[0].payDate, m.ex.map((e) => e.head).join(" + "), m.ex.map((e) => e.narration).join(" + "), m.ex.map((e) => e.bkgId).filter(Boolean).join(" + "), ex,
       grossUsed ? 0 : Math.round((st - ex) * 100) / 100,
     ];
@@ -151,7 +178,7 @@ export function reconcile(statement: StLine[], exp: ExpLine[], opt: { days: numb
       ["Statement lines", S.length],
       ["Statement net (in - out)", sum(S, (s) => s.value)],
       ["Exp lines in the period", periodExp.length],
-      ["Exp net in the period (Gross + GST - TDS)", sum(periodExp, cashOf)],
+      [billing ? "Exp total in the period (Gross + GST)" : "Exp net in the period (Gross + GST - TDS)", sum(periodExp, cashOf)],
       ["Matches", matches.length - differs.length],
       ["Amount differs", differs.length],
       ["In statement, not in Exp (lines)", onlySt.length],
@@ -160,8 +187,8 @@ export function reconcile(statement: StLine[], exp: ExpLine[], opt: { days: numb
       ["In Exp, not in statement (net)", sum(onlyExp, cashOf)],
     ],
     sheets: [
-      { name: "In statement not in Exp", head: ["Statement row", "Date", "Particulars", "Chq / UTR / Ref", "Amount (in +, out -)", "Possible Exp line (same amount)"], rows: onlySt.map((s) => [s.row, s.date, s.particulars, s.ref, s.value, possibleExp(s)]), money: [4], dates: [1] },
-      { name: "In Exp not in statement", head: ["DocNo", "PayDate", "ValueDate", "Head", "Mode", "Narration", "BkgID", "Emp", "Amount (in +, out -)", "Possible statement line (same amount)"], rows: onlyExp.map((e) => [e.doc, e.payDate, e.valueDate, e.head, e.mode, e.narration, e.bkgId, e.emp, cashOf(e), possibleSt(e)]), money: [8], dates: [1, 2] },
+      { name: "In statement not in Exp", head: ["Statement row", "Date", "Particulars", billing ? "Bill No" : "Chq / UTR / Ref", "Amount (in +, out -)", "Possible Exp line (same amount)"], rows: onlySt.map((s) => [s.row, s.date, s.particulars, billing ? s.bill || s.ref : s.ref, s.value, possibleExp(s)]), money: [4], dates: [1] },
+      { name: "In Exp not in statement", head: ["DocNo", "PayDate", "ValueDate", "Head", "Mode", "Narration", "BkgID", "Emp", "Amount (in +, out -)", "Possible statement line (same amount)"], rows: onlyExp.map((e) => [billing && e.billNo ? `${e.doc} (bill ${e.billNo})` : e.doc, e.payDate, e.valueDate, e.head, e.mode, e.narration, e.bkgId, e.emp, cashOf(e), possibleSt(e)]), money: [8], dates: [1, 2] },
       { name: "Matched", head: ["Match #", "How matched", "Note", "Statement row", "Statement date", "Particulars", "Statement amount", "Exp DocNo", "Exp PayDate", "Head", "Narration", "BkgID", "Exp amount", "Difference"], rows: matchRows.sort((a, b) => Number(b[1] === "AMOUNT DIFFERS") - Number(a[1] === "AMOUNT DIFFERS")), money: [6, 12, 13], dates: [4, 8], note: "Lines with differing amounts are listed first." },
     ],
   };
