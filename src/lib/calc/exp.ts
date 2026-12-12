@@ -138,7 +138,7 @@ export function computeExp(e: ExpInput, ctx: ExpContext): ExpRow {
 }
 
 export const EXP_COLUMNS = [
-  "DocNo","PayDate","ValueDate","ExpMonth","ExpType","Head","Mode","Narration","R/P","Gross","GST","TDS","SignedGross",
+  "DocNo","PayDate","ValueDate","ExpMonth","ExpType","Head","Mode","Narration","Bill No","R/P","Gross","GST","TDS","SignedGross",
   "Branch","Emp","BkgID","Client","Project","Director","Remarks","Purpose","PaymentMode","Chq/UTR No","Chq/UTR Date","Bank Name","RelatedEmpName","Rcv_Builder","Rcv_Project","Rcv_Status","Rcv_FbBuilder",
   "Rcv_NetBill","L0_Emp","L0_Amt","L1_Emp","L1_Amt",
 ] as const;
