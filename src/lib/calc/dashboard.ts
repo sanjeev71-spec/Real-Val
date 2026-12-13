@@ -13,7 +13,7 @@ export interface Dashboard {
   topDirectors: Slice[]; branches: Slice[]; projects: Slice[];
 }
 
-const SOLD = new Set(["live", "not live"]);
+const SOLD = new Set(["live", "not live", "matured"]);
 const EPOCH = Date.UTC(1899, 11, 30);
 const ymOf = (serial: number) => new Date(EPOCH + serial * 86400000).toISOString().slice(0, 7);
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { getDb, schema as s } from "@/lib/db";
 import { loadCore, loadPnlData, pnlDirectors, projectionActuals, projectionRows, toProjRow, todaySerial } from "@/lib/data";
 import { dashContext } from "@/lib/dashPage";
+import { isMatured } from "@/lib/fields";
 import { BY_LABEL, inScope, isScoped, isSold, perf, quarterBuckets, rank, stageOf, type By } from "@/lib/calc/dashScope";
 import { PNL_HEADS, computeDirectorSummary, headExpense, pnlHeads, seatCostFor } from "@/lib/calc/pnl";
 import { projectionGrid } from "@/lib/calc/projection";
@@ -84,7 +85,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   // ---- average rate and the age of bookings whose RA is not closed yet (the date RA closes is not recorded)
   const rate = p.area ? p.revenue / p.area : 0, prevRate = pp.area ? pp.revenue / pp.area : 0;
-  const openRa = sbk.filter((b) => isSold(b.status) && b.month >= from && b.month <= to && b.month > 0 && stageOf(b.rcra, b.raPct) !== "RA Close");
+  const openRa = sbk.filter((b) => isSold(b.status) && !isMatured(b.status) && b.month >= from && b.month <= to && b.month > 0 && stageOf(b.rcra, b.raPct) !== "RA Close");
   const raAge = openRa.length ? openRa.reduce((s, b) => s + Math.max(0, today - b.month), 0) / openRa.length : 0;
 
   // ---- projection: the company total for the tile, and Target vs Achieved per Director (company or one Director)

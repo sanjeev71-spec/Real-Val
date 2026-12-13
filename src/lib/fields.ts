@@ -45,8 +45,14 @@ export const NUMBER_KEYS = new Set([
   ...(COMPANY.gstManual ? ["GST"] : []),
 ]);
 
-export const FORM_STATUSES = ["Not Live", "Live", "Cancel"] as const;
-export const SOLD_STATUSES = ["Live", "Not Live"];
+// Matured: an investment booking bought back from the client - its revenue stays in the P&L, but nothing more is due from the builder or
+// the client and the unit is free again. OA (on account) and IC Bkg are the other statuses held in the data.
+export const FORM_STATUSES = ["Not Live", "Live", "Matured", "Cancel", "OA", "IC Bkg"] as const;
+/** Bookings that count as sold: P&L, revenue share, counts and area. */
+export const SOLD_STATUSES = ["Live", "Not Live", "Matured"];
+/** Sold bookings that still hold their unit and can still owe money. */
+export const OPEN_STATUSES = ["Live", "Not Live"];
+export const isMatured = (status: unknown) => String(status ?? "").trim().toLowerCase() === "matured";
 export const SOURCES_OF_LEAD = ["Reference", "Company Lead", "Company SMS", "Advertisement", "Walk-In", "Event"];
 export const PROPERTY_TYPES = ["Residential", "Retail", "Office Space", "Studio", "Land/Plot", "Cinema Seat"];
 

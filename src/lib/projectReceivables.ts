@@ -6,7 +6,7 @@ type Row = Record<string, unknown>;
 
 export const PR_FIELDS = ["CoRev", "CoRevRA", "TotRecd", "PendDue", "FutDue", "BillGSTTDS", "RecdAgtBill", "BillOS"] as const;
 const TEXT = ["BkgID", "FormStatus", "Builder", "Project", "Client", "UnitNo", "Director"];
-const STATUSES = ["live", "not live"];
+const STATUSES = ["live", "not live", "matured"];
 const NUM = "#,##0;-#,##0;0";
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -16,7 +16,7 @@ const same = (a: unknown, b: string) => text(a).toLowerCase() === b.toLowerCase(
 export interface PrFilter { project?: string; builder?: string }
 
 export function projectReceivables(all: Row[], filter: PrFilter = {}) {
-  const sold = all.filter((r) => STATUSES.includes(text(r.FormStatus).toLowerCase()));
+  const sold = all.filter((r) => STATUSES.includes(text(r.FormStatus).toLowerCase()) && (!same(r.FormStatus, "matured") || Math.abs(num(r.BillOS)) >= 0.5));
   const project = text(filter.project), builder = text(filter.builder);
   const rows = sold.filter((r) => (!project || same(r.Project, project)) && (!builder || same(r.Builder, builder)));
   const names = (field: string) => [...new Set(sold.map((r) => text(r[field])).filter(Boolean))].sort((a, b) => a.localeCompare(b));

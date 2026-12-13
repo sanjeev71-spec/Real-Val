@@ -4,7 +4,7 @@ import { sortBkgByDate } from "../bkgFilter";
 type Row = Record<string, unknown>;
 const t = (v: unknown) => String(v ?? "").trim();
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
-const SOLD = new Set(["live", "not live"]);
+const SOLD = new Set(["live", "not live", "matured"]);
 
 export interface ExceptionGroup {
   key: string; title: string; why: string; severity: "high" | "medium" | "low";

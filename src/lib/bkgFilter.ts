@@ -8,7 +8,7 @@ export const BKG_FILTER_KEYS = [...BKG_TEXT_FIELDS.map(([k]) => k), ...BKG_EXTRA
 type Row = Record<string, unknown>;
 const text = (v: unknown) => String(v ?? "");
 const nameOnly = (v: unknown) => text(v).split("~")[0];
-const SOLD = new Set(["live", "not live"]);
+const SOLD = new Set(["live", "not live", "matured"]);
 
 export function filterBkg<T extends Row>(rows: T[], get: (k: string) => string | null | undefined): T[] {
   const g = (k: string) => (get(k) ?? "").trim();

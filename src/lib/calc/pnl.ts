@@ -50,7 +50,7 @@ export interface PnlData {
   edges: PnlEmpEdge[];
 }
 
-const SOLD = new Set(["live", "not live"]);
+const SOLD = new Set(["live", "not live", "matured"]);
 const sold = (b: PnlBooking) => SOLD.has(b.status.trim().toLowerCase());
 const same = (a: string, b: string) => a !== "" && codeOf(a).toLowerCase() === codeOf(b).toLowerCase();
 const sameCode = (a: string, code: string) => code !== "" && codeOf(a).toLowerCase() === code.toLowerCase();

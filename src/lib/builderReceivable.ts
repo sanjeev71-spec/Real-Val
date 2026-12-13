@@ -1,6 +1,6 @@
 import "server-only";
 import { computedBookings } from "./data";
-import { SOLD_STATUSES } from "./fields";
+import { SOLD_STATUSES, isMatured } from "./fields";
 
 // Builder receivable: what the company has earned from each builder (Live and Not Live bookings), what has come in and what is still due.
 // Builder -> Project -> Booking, with subtotals. The figures are the Bkg columns (PendDue = revenue earned on the RA basis - everything received).
@@ -29,7 +29,7 @@ const same = (a: string, b?: string) => !b || a.toLowerCase() === b.trim().toLow
 
 /** show = "pending" (default: only bookings with something due or billed and unpaid) or "all" (every Live / Not Live booking). */
 export async function builderReceivable(f: BrFilter = {}): Promise<BrReport> {
-  const all = (await computedBookings()).filter((r) => SOLD_STATUSES.includes(t(r.FormStatus)));
+  const all = (await computedBookings()).filter((r) => SOLD_STATUSES.includes(t(r.FormStatus)) && (!isMatured(r.FormStatus) || Math.abs(n(r.BillOS)) >= 0.5));
   const options = {
     builders: [...new Set(all.map((r) => t(r.Builder)).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     projects: [...new Set(all.filter((r) => same(t(r.Builder), f.builder)).map((r) => t(r.Project)).filter(Boolean))].sort((a, b) => a.localeCompare(b)),

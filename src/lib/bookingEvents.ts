@@ -24,7 +24,7 @@ type Parts = Record<string, [number, number, number]>;
 interface State { status: string; sold: boolean; raClosed: boolean; director: string; parts: Parts; bookingDate: string | null; raPct: number; rev: number }
 type NewEvent = typeof s.bookingEvents.$inferInsert;
 
-const SOLD = new Set(["live", "not live"]);
+const SOLD = new Set(["live", "not live", "matured"]);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const rounded = (p: Parts): Parts => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, [r2(v[0]), r2(v[1]), r2(v[2])] as [number, number, number]]));
 const moved = (v: number) => Math.abs(v) >= 1; // changes under a rupee are rounding

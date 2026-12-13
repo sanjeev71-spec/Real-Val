@@ -4,7 +4,7 @@ import { getDb, schema as s, type DB } from "./db";
 import { computeAll, type BookingInput, type BookingRow } from "./calc/booking";
 import { Hierarchy, type EmpRow, type OverrideRule } from "./calc/hierarchy";
 import { isoToSerial, str } from "./calc/excel";
-import { SOLD_STATUSES } from "./fields";
+import { OPEN_STATUSES, SOLD_STATUSES } from "./fields";
 import type { MasterData } from "./masters";
 import { COMPANY } from "./company";
 import { memo } from "./cache";
@@ -110,7 +110,7 @@ export async function loadMasters(excludeSubmissionId?: number): Promise<MasterD
     db
       .select({ project: sql<string>`${s.bookings.data}->>'Project'`, unit: sql<string>`${s.bookings.data}->>'UnitNo'` })
       .from(s.bookings)
-      .where(inArray(sql`${s.bookings.data}->>'FormStatus'`, SOLD_STATUSES)),
+      .where(inArray(sql`${s.bookings.data}->>'FormStatus'`, OPEN_STATUSES)),
     db
       .select({ id: s.submissions.id, project: sql<string>`${s.submissions.data}->>'Project'`, unit: sql<string>`${s.submissions.data}->>'UnitNo'` })
       .from(s.submissions)
@@ -278,7 +278,7 @@ export async function demandRows(onlyEmp?: string | null, withCancelled = false)
   const today = todaySerial();
   const lc = (x: unknown) => String(x ?? "").toLowerCase();
   return rows
-    .filter((r) => SOLD_STATUSES.includes(String(r.FormStatus ?? "")) || (withCancelled && String(r.FormStatus ?? "").toLowerCase() === "cancel"))
+    .filter((r) => OPEN_STATUSES.includes(String(r.FormStatus ?? "")) || (withCancelled && String(r.FormStatus ?? "").toLowerCase() === "cancel"))
     .filter((r) => !onlyEmp || r.Emp === onlyEmp)
     .map((r) => {
       // 2nd / 3rd demand dates come from the project's price list on the booking date

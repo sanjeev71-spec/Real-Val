@@ -1,5 +1,6 @@
 // Numbers for the two dashboards (Performance & P&L, Receivables & Collections), for the whole company or for one Director /
 // Builder / Project (any combination). Pure functions over plain rows so they can be tested.
+import { isMatured } from "../fields";
 
 export interface DBk {
   id: string; status: string; month: number; area: number; rev: number;
@@ -18,7 +19,7 @@ export interface Scope { director: string; builder: string; project: string }
 export type By = "director" | "builder" | "project" | "branch";
 export const BY_LABEL: Record<By, string> = { director: "Director", builder: "Builder", project: "Project", branch: "Branch" };
 
-const SOLD = new Set(["live", "not live"]);
+const SOLD = new Set(["live", "not live", "matured"]);
 export const isSold = (status: string) => SOLD.has(status.trim().toLowerCase());
 export const isCancel = (status: string) => status.trim().toLowerCase() === "cancel";
 const EPOCH = Date.UTC(1899, 11, 30);
@@ -119,7 +120,7 @@ export function receiv(bks: DBk[], exps: DExp[], sc: Scope, from: number, to: nu
   for (const b of bks) {
     if (!isSold(b.status) || !inScope(b, sc)) continue;
     // stage: the bookings of the period; receivables: every live booking as of today
-    if (b.month >= from && b.month <= to) { const s = stage[stageOf(b.rcra, b.raPct)]; s.count++; s.coRev += b.coRev; s.coRevRA += b.coRevRA; }
+    if (b.month >= from && b.month <= to && !isMatured(b.status)) { const s = stage[stageOf(b.rcra, b.raPct)]; s.count++; s.coRev += b.coRev; s.coRevRA += b.coRevRA; }
     pendDue += b.pendDue; futDue += b.futDue; billOS += b.billOS;
     if (b.pendDue > 0.5) dueBookings++;
     if (b.billOS > 0.5) billBookings++;

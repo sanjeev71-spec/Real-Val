@@ -164,7 +164,7 @@ export function computeBooking(input: BookingInput, ctx: CalcContext): BookingRo
     ChqAmt: chq,
     TotalRecdAmt: totalRecd,
     "Recd%": den === 0 ? 0 : (totalRecd + Area * (NP + Sc)) / den,
-    Recoverable: excluded ? 0 : tcAmt + Area * fr - totalRecd,
+    Recoverable: excluded || eq(status, "Matured") ? 0 : tcAmt + Area * fr - totalRecd,
   });
 
   // ---- RA%
@@ -189,6 +189,7 @@ export function computeBooking(input: BookingInput, ctx: CalcContext): BookingRo
   const coRevRA = coRev === "" ? 0 : (coRev - Area * fr - unitAdj) * raPct;
   const totRecd = recdFromClient + builderDep + commRecd + recdNoc + commBilled;
   const cancelled = eq(status, "Cancel") || eq(status, "IC Bkg");
+  const noDues = cancelled || eq(status, "Matured"); // Matured: the revenue stays, nothing more to collect
   Object.assign(r, {
     CoRevRA: coRevRA,
     FormRevised: formRevised,
@@ -198,8 +199,8 @@ export function computeBooking(input: BookingInput, ctx: CalcContext): BookingRo
     RecdNOC: recdNoc,
     CommBilled: commBilled,
     TotRecd: totRecd,
-    PendDue: cancelled ? 0 : Math.max(0, coRevRA - totRecd),
-    FutDue: cancelled ? 0 : coRev === "" ? "#VALUE!" : coRev - Area * fr - unitAdj - coRevRA,
+    PendDue: noDues ? 0 : Math.max(0, coRevRA - totRecd),
+    FutDue: noDues ? 0 : coRev === "" ? "#VALUE!" : coRev - Area * fr - unitAdj - coRevRA,
     OverRecd: Math.min(0, coRevRA - totRecd),
     BillGSTTDS: billGstTds,
     RecdAgtBill: recdAgtBill,

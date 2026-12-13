@@ -12,6 +12,7 @@ export function formStatusOf(status: unknown): string {
   if (s.includes("cancel")) return "Cancel";
   if (s === "not live") return "Not Live";
   if (s === "live") return "Live";
+  if (s === "matured") return "Matured";
   if (s === "underprocess" || s === "under process" || s === "under-process") return "Not Live";
   return t(status); // unknown: the upload check reports it
 }

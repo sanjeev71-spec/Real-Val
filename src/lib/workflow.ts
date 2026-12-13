@@ -5,7 +5,7 @@ import { getDb, schema as s, type DB } from "./db";
 import { appUrl, sendMail } from "./mail";
 import { getSetting, loadMasters, usersByRole } from "./data";
 import { applyLookups, type FormData } from "./masters";
-import { normalize, validateBooking, type Errors } from "./validate";
+import { linkCancel, normalize, validateBooking, type Errors } from "./validate";
 import { NEW_BOOKING_DEFAULTS } from "./fields";
 import type { User } from "./auth";
 import { str } from "./calc/excel";
@@ -70,7 +70,7 @@ export async function prepareScd(raw: Record<string, unknown>, user: User, exclu
     data["BBA Status"] = NEW_BOOKING_DEFAULTS["BBA Status"];
   }
   data.BkgID = null;
-  data = applyLookups(data, masters, true);
+  data = linkCancel(applyLookups(data, masters, true));
   const errors = validateBooking(data, masters, { mode: "scd" });
   return { data, errors };
 }
@@ -196,7 +196,7 @@ export async function decide(id: number, decision: Decision, comment: string, us
 
 async function prepareScdForMaster(data: FormData, id: number) {
   const masters = await loadMasters(id);
-  const d = applyLookups(normalize(data), masters, true);
+  const d = linkCancel(applyLookups(normalize(data), masters, true));
   d.BkgID = null;
   return { data: d, errors: validateBooking(d, masters, { mode: "scd" }) };
 }

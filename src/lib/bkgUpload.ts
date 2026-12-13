@@ -6,8 +6,8 @@ import { getDb, schema as s, type DB } from "./db";
 import { loadMasters } from "./data";
 import { applyLookups, employeeNames, type FormData } from "./masters";
 import { convertBackOffice, isBackOffice } from "./bkgBackOffice";
-import { NOT_IN_INVENTORY, normalize, validateBooking, type Errors } from "./validate";
-import { BKG_COLUMNS, BKG_INPUT_KEYS, FORM_STATUSES, NEW_BOOKING_DEFAULTS, NUMBER_KEYS, PROPERTY_TYPES, SOLD_STATUSES, SOURCES_OF_LEAD } from "./fields";
+import { NOT_IN_INVENTORY, linkCancel, normalize, validateBooking, type Errors } from "./validate";
+import { BKG_COLUMNS, BKG_INPUT_KEYS, FORM_STATUSES, NEW_BOOKING_DEFAULTS, NUMBER_KEYS, PROPERTY_TYPES, OPEN_STATUSES, SOURCES_OF_LEAD } from "./fields";
 import { insertBookings } from "./workflow";
 import { str } from "./calc/excel";
 import { COMPANY } from "./company";
@@ -43,11 +43,11 @@ export const valKey = (k: string, v: unknown): string => {
   }
   return String(v).trim();
 };
-const isSold = (v: unknown) => SOLD_STATUSES.includes(str(v as never));
+const isSold = (v: unknown) => OPEN_STATUSES.includes(str(v as never));
 
 /** project|unit (lower case) of every Live / Not Live booking in Bkg. */
 async function occupiedUnits(db: Awaited<ReturnType<typeof getDb>>): Promise<Set<string>> {
-  const r = await db.select({ k: sql<string>`lower(trim(${s.bookings.data}->>'Project'))||'|'||lower(trim(${s.bookings.data}->>'UnitNo'))` }).from(s.bookings).where(inArray(sql`${s.bookings.data}->>'FormStatus'`, SOLD_STATUSES));
+  const r = await db.select({ k: sql<string>`lower(trim(${s.bookings.data}->>'Project'))||'|'||lower(trim(${s.bookings.data}->>'UnitNo'))` }).from(s.bookings).where(inArray(sql`${s.bookings.data}->>'FormStatus'`, OPEN_STATUSES));
   return new Set(r.map((x) => x.k));
 }
 
@@ -115,6 +115,8 @@ export async function checkBkgUpload(rawIn: Row[], opts: BkgUploadOpts): Promise
         for (const k of clears) if (k in merged) merged[k] = null;
         changedKeys = diff(merged);
       }
+      merged = linkCancel(merged, base);
+      changedKeys = diff(merged);
       merged.BkgID = ex.bkgId;
       const all = validateBooking(merged, masters, { mode: "bulk", takenInBatch: taken });
       // legacy data may already break a rule: only problems with what this file changes block the upload
@@ -139,7 +141,7 @@ export async function checkBkgUpload(rawIn: Row[], opts: BkgUploadOpts): Promise
     let d = normalize(cleaned);
     if (Object.values(d).every((v) => v === null)) continue;
     for (const [k, v] of Object.entries(NEW_BOOKING_DEFAULTS)) if (!str(d[k])) d[k] = v;
-    d = applyLookups(d, masters, false);
+    d = linkCancel(applyLookups(d, masters, false));
     Object.assign(out.errors, validateBooking(d, masters, { mode: "bulk", takenInBatch: taken }), out.errors);
     if (d.Project && d.UnitNo && isSold(d.FormStatus)) taken.add(`${str(d.Project).toLowerCase()}|${str(d.UnitNo)}`);
     out.data = d;
@@ -218,7 +220,7 @@ export async function bkgTemplateXlsx(): Promise<Buffer> {
     ["Blank cells keep the stored value. To empty a field on purpose, type [clear] in the cell. Calculated columns of a download (Director, DirectorRevenue, PendDue, L0_Emp ...) are ignored."],
     ["Auto-fill from the masters is applied to a corrected booking only when its Project, UnitNo, BkgLoginDate or Emp is changed; otherwise only the cells you changed are touched."],
     ["You can mix corrections and new bookings in one file. Uploading does not delete anything."],
-    [`FormStatus: ${FORM_STATUSES.join(", ")}  (Live and Not Live mark the unit as sold).`],
+    [`FormStatus: ${FORM_STATUSES.join(", ")}  (Live and Not Live mark the unit as sold. Matured: stays in the P&L, no dues, unit free again).`],
     [`SourceOfLead: ${SOURCES_OF_LEAD.join(", ")}`],
     [`PropertyType: ${PROPERTY_TYPES.join(", ")}`],
     ["Emp must match the Emp sheet exactly, e.g. Name~Code."],

@@ -1,7 +1,7 @@
 // Field checks shared by the SCD form, the server and the bulk upload.
 import { codeOf, isoToSerial, str } from "./calc/excel";
 import { Hierarchy } from "./calc/hierarchy";
-import { BKG_INPUT_KEYS, DATE_KEYS, FORM_STATUSES, NUMBER_KEYS, SOLD_STATUSES } from "./fields";
+import { BKG_INPUT_KEYS, DATE_KEYS, FORM_STATUSES, NUMBER_KEYS, OPEN_STATUSES } from "./fields";
 import { employeeNames, priceListFor, type FormData, type MasterData } from "./masters";
 import { COMPANY, idPattern } from "./company";
 
@@ -61,6 +61,19 @@ export interface ValidateOpts {
   existingBkgIds?: Set<string>;
 }
 
+/**
+ * Cancel goes together: a booking newly set to FormStatus Cancel gets RC/RA "Cancel" (an RC/RA that already says Cancel is kept), and an
+ * RC/RA newly set to Cancel makes the FormStatus Cancel. `base` = the stored row (none for a new booking), so old entries are not
+ * changed by an unrelated edit. A Matured booking is never touched: both stay as typed.
+ */
+export function linkCancel(d: FormData, base?: FormData): FormData {
+  const status = str(d.FormStatus).toLowerCase(), was = str(base?.FormStatus).toLowerCase();
+  const rcCancel = /cancel/i.test(str(d["RC/RA"])), rcWas = /cancel/i.test(str(base?.["RC/RA"]));
+  if (status === "matured" || status === "oa" || status === "ic bkg") return d;
+  if (status === "cancel") return was !== "cancel" && !rcCancel ? { ...d, "RC/RA": "Cancel" } : d;
+  return rcCancel && !rcWas ? { ...d, FormStatus: "Cancel" } : d;
+}
+
 export function validateBooking(d: FormData, m: MasterData, o: ValidateOpts): Errors {
   const e: Errors = {};
   const req = (k: string, label: string) => {
@@ -108,10 +121,10 @@ export function validateBooking(d: FormData, m: MasterData, o: ValidateOpts): Er
     const pname = (proj?.name ?? str(d.Project)).toLowerCase();
     const unit = m.inventory.find((u) => u.project.toLowerCase() === pname && u.unitNo === str(d.UnitNo));
     if (!unit && !manual) e.UnitNo = NOT_IN_INVENTORY;
-    else if (!COMPANY.freeUnits && unit && SOLD_STATUSES.includes(str(d.FormStatus)) && unit.status !== "Available")
+    else if (!COMPANY.freeUnits && unit && OPEN_STATUSES.includes(str(d.FormStatus)) && unit.status !== "Available")
       e.UnitNo = `Unit is ${unit.status.toLowerCase()}`;
     const k = `${pname}|${str(d.UnitNo)}`;
-    if (!COMPANY.freeUnits && o.takenInBatch?.has(k) && SOLD_STATUSES.includes(str(d.FormStatus))) e.UnitNo = "Same unit appears twice in this file";
+    if (!COMPANY.freeUnits && o.takenInBatch?.has(k) && OPEN_STATUSES.includes(str(d.FormStatus))) e.UnitNo = "Same unit appears twice in this file";
   }
   if (o.mode === "scd" && !manual && proj && d.BkgLoginDate && !priceListFor(m, d.Project, d.BkgLoginDate))
     e.BkgLoginDate = "No price list covers this project on this date — ask the back office to update the price list";
