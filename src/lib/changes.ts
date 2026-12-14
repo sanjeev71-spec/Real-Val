@@ -41,8 +41,10 @@ export interface ExpCtx {
   heads: Set<string>; modes: Set<string>; emps: Set<string>;
   /** File upload: a BLANK Head, Emp, Mode, date, amount or cheque detail is saved as it is and shown in the Data exception remarks (not rejected). */
   lenient: boolean;
-  bkgEmp: Map<string, string | null>; // BkgID -> Emp of the booking (only bookings that exist)
-  bkgProject: Map<string, string | null>; // BkgID -> Project of the booking
+  // the three below are keyed by the BkgID in capitals: a BkgID is matched whatever its letter case (TRPL270i = TRPL270I)
+  bkgId: Map<string, string>; // -> the BkgID as the booking spells it (only bookings that exist)
+  bkgEmp: Map<string, string | null>; // -> Emp of the booking
+  bkgProject: Map<string, string | null>; // -> Project of the booking
   instr: Map<string, { id: number; docNo: string | null; instrDate: string | null; gross: number | null; rp: string | null }[]>; // lower(Chq/UTR no) -> stored entries
 }
 const low = (v: unknown) => str(v as never).toLowerCase();
@@ -55,12 +57,14 @@ export async function buildExpCtx(lines: Record<string, unknown>[]): Promise<Exp
   const instrNos = [...new Set(lines.map((l) => txt(l.instrNo)?.toLowerCase()).filter((x): x is string => !!x))];
   const chunk = <T,>(a: T[], n = 500) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
   const [heads, modes] = await Promise.all([expHeadList(), activeModes()]);
-  const ctx: ExpCtx = { heads: new Set(heads.map((h) => h.head.toLowerCase())), modes: new Set(modes.map((m) => m.toLowerCase())), emps: new Set(), bkgEmp: new Map(), bkgProject: new Map(), instr: new Map(), lenient: true };
+  const ctx: ExpCtx = { heads: new Set(heads.map((h) => h.head.toLowerCase())), modes: new Set(modes.map((m) => m.toLowerCase())), emps: new Set(), bkgId: new Map(), bkgEmp: new Map(), bkgProject: new Map(), instr: new Map(), lenient: true };
   for (const c of chunk(bkgIds)) {
-    const r = await db.select({ id: s.bookings.bkgId, data: s.bookings.data }).from(s.bookings).where(inArray(s.bookings.bkgId, c));
+    const r = await db.select({ id: s.bookings.bkgId, data: s.bookings.data }).from(s.bookings).where(inArray(sql`upper(${s.bookings.bkgId})`, c));
     for (const b of r) {
-      ctx.bkgEmp.set(b.id, ((b.data as Record<string, unknown>).Emp as string) ?? null);
-      ctx.bkgProject.set(b.id, txt((b.data as Record<string, unknown>).Project));
+      const k = b.id.toUpperCase();
+      ctx.bkgId.set(k, b.id);
+      ctx.bkgEmp.set(k, ((b.data as Record<string, unknown>).Emp as string) ?? null);
+      ctx.bkgProject.set(k, txt((b.data as Record<string, unknown>).Project));
     }
   }
   // Emp of a booking is looked up too (it is the default Emp)
@@ -89,7 +93,7 @@ export async function normalizeExp(raw: Record<string, unknown>, selfId?: number
     gst: toNum(raw.gst),
     tds: toNum(raw.tds),
     branch: txt(raw.branch),
-    bkgId: txt(raw.bkgId)?.toUpperCase() ?? null,
+    bkgId: txt(raw.bkgId)?.toUpperCase() ?? null, // replaced by the booking's own spelling once found
     emp: txt(raw.emp),
     project: txt(raw.project),
     narration: txt(raw.narration),
@@ -139,10 +143,11 @@ export async function normalizeExp(raw: Record<string, unknown>, selfId?: number
     let found = false;
     let bEmp: string | null = null;
     let bProject: string | null = null;
-    if (ctx) { found = ctx.bkgEmp.has(str(d.bkgId)); bEmp = ctx.bkgEmp.get(str(d.bkgId)) ?? null; bProject = ctx.bkgProject.get(str(d.bkgId)) ?? null; }
+    const k = str(d.bkgId); // in capitals
+    if (ctx) { found = ctx.bkgId.has(k); bEmp = ctx.bkgEmp.get(k) ?? null; bProject = ctx.bkgProject.get(k) ?? null; d.bkgId = ctx.bkgId.get(k) ?? k; }
     else {
-      const [b] = await db.select({ data: s.bookings.data }).from(s.bookings).where(eq(s.bookings.bkgId, str(d.bkgId)));
-      found = !!b; bEmp = b ? ((b.data.Emp as string) ?? null) : null; bProject = b ? txt(b.data.Project) : null;
+      const [b] = await db.select({ id: s.bookings.bkgId, data: s.bookings.data }).from(s.bookings).where(sql`upper(${s.bookings.bkgId}) = ${k}`);
+      found = !!b; if (b) d.bkgId = b.id; bEmp = b ? ((b.data.Emp as string) ?? null) : null; bProject = b ? txt(b.data.Project) : null;
     }
     if (!found) e.bkgId = "No booking with this BkgID";
     else {
