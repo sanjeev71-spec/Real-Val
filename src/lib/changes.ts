@@ -698,13 +698,21 @@ async function applyBulkUpload(tx: Tx, d: ExpUploadData, before: Record<string, 
   const upIds = (d.updates ?? []).map((u) => u.id);
   const curById = new Map<number, ExpRowDb>();
   for (let i = 0; i < upIds.length; i += 500) for (const c of await tx.select().from(s.expEntries).where(inArray(s.expEntries.id, upIds.slice(i, i + 500)))) curById.set(c.id, c);
+  // lines getting the same new values (one NOC No on many lines, say) are written in one statement: one per line times out
+  const writes = new Map<string, { set: Record<string, unknown>; ids: number[] }>();
   for (const u of d.updates ?? []) {
     const cur = curById.get(u.id);
     if (!cur) throw new Error(`${u.docNo} no longer exists`);
     const old = was[String(u.id)];
     if (old && EXP_FIELDS.some((k) => fieldKey(k, old[k]) !== fieldKey(k, (cur as Record<string, unknown>)[k]))) throw new Error(`${u.docNo} was changed after this upload was prepared - upload again`);
-    await tx.update(s.expEntries).set({ ...lineValues(u.values as ExpDocLine), updatedAt: new Date() } as never).where(eq(s.expEntries.id, u.id));
+    const set = Object.fromEntries(Object.entries(lineValues(u.values as ExpDocLine)).filter(([k, v]) => fieldKey(k, (cur as Record<string, unknown>)[k]) !== fieldKey(k, v)));
+    const same = JSON.stringify(set);
+    const w = writes.get(same);
+    if (w) w.ids.push(u.id);
+    else writes.set(same, { set, ids: [u.id] });
   }
+  const now = new Date();
+  for (const w of writes.values()) await tx.update(s.expEntries).set({ ...w.set, updatedAt: now } as never).where(inArray(s.expEntries.id, w.ids));
   // documents tied together by a Group label are merged before lines are added to them
   for (const m of d.merges ?? []) await applyMerge(tx, { ids: m.ids });
   // new documents: numbers are handed out in memory (under the same lock as a single entry), lines are inserted in a few big statements
