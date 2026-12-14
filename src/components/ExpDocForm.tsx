@@ -33,7 +33,7 @@ const COLS: { k: string; label: string; w: number; right?: boolean }[] = [
   { k: "gross", label: "Gross", w: 120, right: true }, { k: "gst", label: "GST", w: 90, right: true }, { k: "tds", label: "TDS", w: 90, right: true },
   { k: "bkgId", label: "BkgID", w: 120 }, { k: "_who", label: "Client · Project (from booking)", w: 230 },
   { k: "emp", label: "Employee", w: 230 }, { k: "project", label: "Project (no booking)", w: 170 },
-  { k: "narration", label: "Narration", w: 240 }, { k: "remarks", label: "Remarks", w: 180 }, { k: "billNo", label: "Bill No", w: 160 },
+  { k: "narration", label: "Narration", w: 240 }, { k: "remarks", label: "Remarks", w: 180 }, { k: "billNo", label: "Bill / NOC No", w: 160 },
   { k: "payDate", label: "Pay date", w: 140 }, { k: "valueDate", label: "Value date", w: 140 }, { k: "branch", label: "Branch", w: 120 },
   { k: "purpose", label: "Purpose *", w: 150 }, { k: "paymentMode", label: "PaymentMode *", w: 140 }, { k: "chqBank", label: "Bank", w: 160 },
   { k: "instrNo", label: "Chq / UTR No *", w: 170 }, { k: "instrDate", label: "Chq / UTR Date *", w: 150 },
@@ -258,7 +258,7 @@ Unsaved edits on this page are not kept.`)) return;
         </div>
         <p className="mt-2 text-xs text-[var(--muted)]">
           Lines are numbered {editing ? p.docBase : "BASE"}-01, -02 … A one-line document keeps just the base number. Changing a header field changes every line that still has the old value; each line can differ.
-          {!editing && " Leave the number blank for Chq-nnnnn (Chq) or RPnnnnn, or type your own such as NOC-0419."}
+          {!editing && " Leave the number blank for Chq-nnnnn (Chq) or RPnnnnn, or type your own such as NOC-0419. For NOC entries put the NOC number under Bill / NOC No."}
         </p>
       </section>
 
