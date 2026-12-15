@@ -29,7 +29,8 @@ export default async function ChangePage({ params }: { params: Promise<{ id: str
   const keys = Object.keys(after).filter((k) => !HIDE.has(k) && k !== "changes" && k !== "reassign" && k !== "lines" && k !== "creates" && k !== "updates" && k !== "fileName" && k !== "items" && (canSeePII || !PII.has(k)));
   const lines = Array.isArray(d.lines) ? (d.lines as Record<string, unknown>[]) : null;
   const beforeLines = Array.isArray(before.lines) ? (before.lines as Record<string, unknown>[]) : [];
-  const LINE_COLS = ["docNo", "head", "rp", "mode", "gross", "gst", "tds", "bkgId", "emp", "payDate", "narration", "billNo", "instrNo", "paymentMode"];
+  const head = (c: string) => (c === "relatedEmpName" ? "Sub-Ledger" : c);
+  const LINE_COLS = ["docNo", "head", "rp", "mode", "gross", "gst", "tds", "bkgId", "emp", "relatedEmpName", "payDate", "narration", "billNo", "instrNo", "paymentMode"];
   const creates = Array.isArray(d.creates) ? (d.creates as { docBase: string | null; lines: Record<string, unknown>[] }[]) : [];
   const updates = Array.isArray(d.updates) ? (d.updates as { id: number; docNo: string; changes: { field: string; from: unknown; to: unknown }[] }[]) : [];
   const bkgUpdates = Array.isArray(d.updates) && cr.entity === "bkg" ? (d.updates as { bkgId: string; changes: { field: string; from: unknown; to: unknown }[] }[]) : [];
@@ -107,7 +108,7 @@ export default async function ChangePage({ params }: { params: Promise<{ id: str
             <section className="card overflow-x-auto">
               <h2 className="h2">New bookings ({creates.length})</h2>
               <table className="table">
-                <thead><tr>{BKG_COLS.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+                <thead><tr>{BKG_COLS.map((c) => <th key={c}>{head(c)}</th>)}</tr></thead>
                 <tbody>
                   {(creates as unknown as Record<string, unknown>[]).map((b, i) => <tr key={i} className="bg-green-50">{BKG_COLS.map((c) => <td key={c}>{show(b[c])}</td>)}</tr>)}
                 </tbody>
@@ -138,7 +139,7 @@ export default async function ChangePage({ params }: { params: Promise<{ id: str
             <section className="card overflow-x-auto">
               <h2 className="h2">New documents ({creates.length})</h2>
               <table className="table">
-                <thead><tr><th>Document</th><th>#</th>{LINE_COLS.filter((c) => c !== "docNo").map((c) => <th key={c}>{c}</th>)}</tr></thead>
+                <thead><tr><th>Document</th><th>#</th>{LINE_COLS.filter((c) => c !== "docNo").map((c) => <th key={c}>{head(c)}</th>)}</tr></thead>
                 <tbody>
                   {creates.flatMap((c, di) => c.lines.map((l, i) => (
                     <tr key={`${di}-${i}`} className="bg-green-50">
@@ -176,7 +177,7 @@ export default async function ChangePage({ params }: { params: Promise<{ id: str
         <section className="card overflow-x-auto">
           <h2 className="h2">{cr.action === "delete_doc" ? "Lines to delete" : `Lines (${lines.length})`}</h2>
           <table className="table">
-            <thead><tr><th>#</th>{LINE_COLS.map((c) => <th key={c}>{c}</th>)}<th></th></tr></thead>
+            <thead><tr><th>#</th>{LINE_COLS.map((c) => <th key={c}>{head(c)}</th>)}<th></th></tr></thead>
             <tbody>
               {lines.map((l, i) => {
                 const old = beforeLines.find((b) => b.id !== undefined && b.id === l.id);

@@ -16,7 +16,7 @@ const ALIASES: Record<string, string> = {
   project: "project", narration: "narration", remarks: "remarks", remark: "remarks",
   "pay date": "payDate", paydate: "payDate", date: "payDate", "value date": "valueDate", valuedate: "valueDate",
   branch: "branch",
-  "related emp name": "relatedEmpName", relatedempname: "relatedEmpName", "related employee": "relatedEmpName", "related emp": "relatedEmpName",
+  "sub-ledger": "relatedEmpName", "sub ledger": "relatedEmpName", subledger: "relatedEmpName", "related emp name": "relatedEmpName", relatedempname: "relatedEmpName", "related employee": "relatedEmpName", "related emp": "relatedEmpName",
   expmonth: "expMonth", "exp month": "expMonth",
   "bill no": "billNo", billno: "billNo", "bill number": "billNo",
   purpose: "purpose", paymentmode: "paymentMode", "payment mode": "paymentMode",

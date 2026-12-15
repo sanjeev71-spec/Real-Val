@@ -31,7 +31,7 @@ export interface ExpBulkCheck {
 export const DEFAULT_BRANCH = "Noida";
 const key = (v: unknown) => String(v ?? "").trim().toLowerCase();
 const LABEL: Record<string, string> = {
-  payDate: "Pay date", valueDate: "Value date", head: "Head", mode: "Mode", rp: "R/P", gross: "Gross", gst: "GST", tds: "TDS", branch: "Branch", bkgId: "BkgID", emp: "Emp", relatedEmpName: "RelatedEmpName", expMonth: "ExpMonth", billNo: "Bill No",
+  payDate: "Pay date", valueDate: "Value date", head: "Head", mode: "Mode", rp: "R/P", gross: "Gross", gst: "GST", tds: "TDS", branch: "Branch", bkgId: "BkgID", emp: "Emp", relatedEmpName: "Sub-Ledger", expMonth: "ExpMonth", billNo: "Bill No",
   project: "Project", narration: "Narration", remarks: "Remarks", purpose: "Purpose", paymentMode: "PaymentMode", instrNo: "Chq/UTR No", instrDate: "Chq/UTR Date", chqBank: "Bank Name",
 };
 
@@ -218,7 +218,7 @@ export async function expTemplateXlsx(): Promise<Buffer> {
     [`Branch: a new row with a blank Branch gets \"Noida\"; anything you type is kept. On a correction a blank cell keeps the stored Branch. Required for new rows: PayDate, Head, Mode, R/P, Gross, and Emp. When BkgID is filled, a blank Emp and a blank Project are taken from the booking (type an Emp to use a different one). Up to ${EXP_BULK_MAX} rows per upload.`],
     ["Dates: dd-mm-yyyy or yyyy-mm-dd. ValueDate defaults to PayDate. R/P: Receipt or Payment (a negative Gross is read as a Payment of that amount)."],
     ["Mode = Chq lines also need Purpose, PaymentMode (Cheque, RTGS, UPI...), Chq/UTR No and Chq/UTR Date. For other modes those columns are ignored."],
-    ["BkgID must exist in Bkg. Emp must match the Emp sheet exactly, e.g. Name~Code. RelatedEmpName is free text (a note such as a builder or 'Need Detail')."],
+    ["BkgID must exist in Bkg. Emp must match the Emp sheet exactly, e.g. Name~Code. Sub-Ledger is free text (a note such as a builder or 'Need Detail')."],
     ["The whole file is rejected if any row has an error; nothing is saved until every row passes. Master uploads apply at once; an Admin upload is sent to Master for approval."],
     [`Heads: ${heads.map((h) => h.head).join(", ")}`],
     [`Modes: ${modes.join(", ")}`],

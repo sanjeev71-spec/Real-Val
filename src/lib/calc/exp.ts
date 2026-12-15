@@ -123,7 +123,7 @@ export function computeExp(e: ExpInput, ctx: ExpContext): ExpRow {
     "Chq/UTR No": e.instrNo ?? null,
     "Chq/UTR Date": e.instrDate === null || e.instrDate === undefined ? null : serialToIso(isoToSerial(e.instrDate as string)),
     "Bank Name": e.chqBank ?? null,
-    RelatedEmpName: e.relatedEmpName ?? null,
+    "Sub-Ledger": e.relatedEmpName ?? null,
     "Bill No": e.billNo ?? null,
     Rcv_Builder: bk ? bk.Builder : "",
     Rcv_Project: bk ? bk.Project : "",
@@ -139,6 +139,6 @@ export function computeExp(e: ExpInput, ctx: ExpContext): ExpRow {
 
 export const EXP_COLUMNS = [
   "DocNo","PayDate","ValueDate","ExpMonth","ExpType","Head","Mode","Narration","Bill No","R/P","Gross","GST","TDS","SignedGross",
-  "Branch","Emp","BkgID","Client","Project","Director","Remarks","Purpose","PaymentMode","Chq/UTR No","Chq/UTR Date","Bank Name","RelatedEmpName","Rcv_Builder","Rcv_Project","Rcv_Status","Rcv_FbBuilder",
+  "Branch","Emp","BkgID","Client","Project","Director","Remarks","Purpose","PaymentMode","Chq/UTR No","Chq/UTR Date","Bank Name","Sub-Ledger","Rcv_Builder","Rcv_Project","Rcv_Status","Rcv_FbBuilder",
   "Rcv_NetBill","L0_Emp","L0_Amt","L1_Emp","L1_Amt",
 ] as const;
