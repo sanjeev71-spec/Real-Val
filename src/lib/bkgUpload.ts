@@ -117,7 +117,7 @@ export async function checkBkgUpload(rawIn: Row[], opts: BkgUploadOpts): Promise
       }
       merged = linkCancel(merged, base);
       changedKeys = diff(merged);
-      merged.BkgID = ex.bkgId;
+      merged.BkgID = ex.bkgId; out.bkgId = ex.bkgId; // the stored spelling (a file may type it in capitals)
       const all = validateBooking(merged, masters, { mode: "bulk", takenInBatch: taken });
       // legacy data may already break a rule: only problems with what this file changes block the upload
       const projChanged = changedKeys.includes("Project"), unitChanged = changedKeys.includes("UnitNo"), dateChanged = changedKeys.includes("BkgLoginDate");
