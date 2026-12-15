@@ -33,7 +33,9 @@ export const BKG_INPUT_KEYS: string[] = BKG_COLUMNS.filter((c) => !COMPUTED.has(
 
 /** Column order of the Bkg downloads (Bkg, Data file, Director pack): Project and Builder before Client, SourceOfLead and PropertyType before RC/RA. */
 const DL_MOVED = new Set(["SourceOfLead", "PropertyType", "Project", "Builder"]);
-export const BKG_DOWNLOAD_ORDER: string[] = (BKG_COLUMNS as readonly string[]).filter((c) => !DL_MOVED.has(c))
+// The three SlabType columns are not downloaded: the slab is written in words in CSlab / DSlab / ASlab (an upload still accepts them if a file has them)
+const DL_HIDDEN = new Set(["CSlabType", "DSlabType", "ASlabType"]);
+export const BKG_DOWNLOAD_ORDER: string[] = (BKG_COLUMNS as readonly string[]).filter((c) => !DL_MOVED.has(c) && !DL_HIDDEN.has(c))
   .flatMap((c) => (c === "Client" ? ["Project", "Builder", c] : c === "RC/RA" ? ["SourceOfLead", "PropertyType", c] : [c]));
 
 export const DATE_KEYS = new Set(["BkgMonth", "BkgLoginDate", "ExpectedCollectionDate"]);

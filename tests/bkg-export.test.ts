@@ -15,9 +15,10 @@ describe("Bkg download heading colours", () => {
     const hdr = wb.getWorksheet("Bkg")!.getRow(1);
     const names = (hdr.values as unknown[]).slice(1).map(String);
     // every column once (in the download order), each in the right colour
-    expect([...names].sort()).toEqual([...BKG_COLUMNS].sort());
+    const SHOWN = BKG_COLUMNS.filter((c) => !/^[CDA]SlabType$/.test(c)); // the SlabType columns are not downloaded
+    expect([...names].sort()).toEqual([...SHOWN].sort());
     const wrong: string[] = [];
-    BKG_COLUMNS.forEach((c) => {
+    SHOWN.forEach((c) => {
       const cell = hdr.getCell(names.indexOf(c) + 1);
       const fill = (cell.fill as ExcelJS.FillPattern | undefined)?.fgColor?.argb;
       const want = BKG_INPUT_KEYS.includes(c) ? FILL_COLOUR : CALC_COLOUR;
