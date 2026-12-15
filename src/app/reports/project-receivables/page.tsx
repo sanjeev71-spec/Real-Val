@@ -39,8 +39,8 @@ export default async function ProjectReceivablesPage({ searchParams }: { searchP
           <thead><tr><th>Particulars</th><th className="text-right">No of Bookings</th><th className="text-right">Amount</th></tr></thead>
           <tbody>
             {r.lines.map((l) => (
-              <tr key={l.field}>
-                <td>{l.field}</td>
+              <tr key={l.label}>
+                <td>{l.label}</td>
                 <td className="text-right tabular-nums">{fmtNum(l.count)}</td>
                 <td className="text-right tabular-nums">{fmtNum(Math.round(l.amount))}</td>
               </tr>

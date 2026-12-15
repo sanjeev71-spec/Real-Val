@@ -22,6 +22,24 @@ describe("Project Receivables", () => {
     expect(r.options).toEqual({ projects: ["P", "Q"], builders: ["B", "C"] });
   });
 
+  it("splits OverRecd by RA%, and shows FormRevised and the SPD breakup", async () => {
+    const r = projectReceivables([
+      booking({ OverRecd: 30, "RA%": 0.5, SPD: 100, RecdFromClient: 70, FormRevised: 30, CSlab: 5000 }),
+      booking({ BkgID: "T2", OverRecd: 11, "RA%": 0 }),
+    ]);
+    expect(r.lines.filter((l) => l.field === "OverRecd").map((l) => [l.count, l.amount])).toEqual([[1, 30], [1, 11]]);
+    expect(r.lines.map((l) => l.field).indexOf("FormRevised")).toBe(r.lines.map((l) => l.field).indexOf("TotRecd") - 1);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await projectReceivablesWorkbook(r, {}, "2026-01-01")).buffer as ArrayBuffer);
+    const d = wb.getWorksheet("Bookings")!;
+    const header = (d.getRow(1).values as string[]).slice(1);
+    const first = (f: string) => d.getRow(2).getCell(header.indexOf(f) + 1).value;
+    expect(header.slice(header.indexOf("Area"), header.indexOf("CoRev"))).toEqual(
+      ["Area", "NetBSPPSF", "TotalChargesPSF", "TotalCostAmt", "SPD-FormRevised", "SPD-RecdFromClient", "ChqAmt", "Recd%", "CSlab"]);
+    expect([first("SPD-FormRevised"), first("SPD-RecdFromClient"), first("CSlab")]).toEqual([30, 70, 5000]);
+    expect(header[header.indexOf("FutDue") + 1]).toBe("OverRecd");
+  });
+
   it("filters by builder, and writes the two sheets", async () => {
     const r = projectReceivables(rows, { builder: "C" });
     expect(r.lines[0]).toMatchObject({ count: 1, amount: 7 });
