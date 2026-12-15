@@ -87,6 +87,15 @@ export function ScdForm({ masters, initial, role, mode }: { masters: MasterData;
     </Field>
     );
   };
+  // CSlab / DSlab / ASlab: a readable entry ("11% of BSP", "4000 psf", "500000 fix") or just the number
+  const slabIn = (k: string, label: string, ro: boolean, hint?: string) => (
+    <Field k={k} label={label} errors={errors}>
+      <input id={k} className="input" inputMode="text" readOnly={ro}
+        placeholder={hint}
+        value={ro ? String(filled[k] ?? "") : String(d[k] ?? "")}
+        onChange={(e) => set(k, e.target.value === "" ? null : Number.isNaN(Number(e.target.value)) ? e.target.value : Number(e.target.value))} />
+    </Field>
+  );
   // DSlab / DSlabType where they are typed: back office types them; a blank one takes the price list value (shown as the grey hint)
   const slabNum = (k: string, label: string) => (
     <Field k={k} label={label} errors={errors}>
@@ -291,20 +300,22 @@ export function ScdForm({ masters, initial, role, mode }: { masters: MasterData;
 
       <section className="card">
         <h2 className="h2">Slabs & revenue</h2>
+        {backOffice && (
+          <p className="mb-3 text-[12px] text-[var(--muted)]">
+            <b>Write the slab in words in the Slab box</b>, e.g. <code>11% of BSP</code>, <code>250 psf</code>, <code>500000 fix</code>, <code>4000 lpsf</code>; a plain amount means the revenue itself. The revenue is worked out from the text.
+          </p>
+        )}
         <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-3">
           <div className="space-y-3">
-            {num("CSlab", backOffice ? "CSlab" : "CSlab (back office)", !backOffice)}
-            {txt("CSlabType", "CSlabType", { ro: !backOffice })}
+            {slabIn("CSlab", backOffice ? "CSlab" : "CSlab (back office)", !backOffice)}
             {out("CoRev", calc.CoRev, true)}
           </div>
           <div className="space-y-3">
-            {SLABS_TYPED ? slabNum("DSlab", backOffice ? "DSlab" : "DSlab (back office)") : num("DSlab", "DSlab (price list)", true)}
-            {SLABS_TYPED ? slabTxt("DSlabType", "DSlabType") : txt("DSlabType", "DSlabType", { ro: true })}
+            {SLABS_TYPED ? slabIn("DSlab", backOffice ? "DSlab" : "DSlab (back office)", !backOffice, filled.DSlab != null ? `${fmtNum(filled.DSlab)} (price list)` : undefined) : num("DSlab", "DSlab (price list)", true)}
             {out("DirectorRevenue", calc.DirectorRevenue, true)}
           </div>
           <div className="space-y-3">
-            {num("ASlab", backOffice ? "ASlab" : "ASlab (back office)", !backOffice)}
-            {txt("ASlabType", "ASlabType", { ro: !backOffice })}
+            {slabIn("ASlab", backOffice ? "ASlab" : "ASlab (back office)", !backOffice)}
             {out("AssociateRevenue", calc.AssociateRevenue, true)}
           </div>
         </div>

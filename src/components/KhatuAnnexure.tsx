@@ -110,7 +110,7 @@ export function KhatuAnnexure({ data, columns, caseInfo, savedTitle, savedState,
     [numLine("Area"), numLine("BSPPSF"), numLine("FormRevisedPSF"), numLine("NetBSPPSF"), numLine("TotalChargesPSF"), numLine("TotalCostPSF"), numLine("TotalCostAmt", "TotalCostAmt", true)],
     [textLine("BrokerName"), numLine("BrokerAmt")],
     [textLine("RC/RA"), numLine("SPD", "SPD", true), numLine("ChqAmt"), numLine("TotalRecdAmt", "TotalRecdAmt", true)],
-    [textLine("CSlab"), textLine("CSlabType"), numLine("CoRev", "CoRev", true)],
+    [textLine("CSlab"), numLine("CoRev", "CoRev", true)],
     [
       ...USAGE_ROWS.map((r) => usageLine(r.key, r.label)),
       { label: "Total", bold: true, cell: (_c, i) => <Amt v={usageTotal(usages[i])} bold />, total: <Amt v={usages.reduce((a, u) => a + usageTotal(u), 0)} bold /> },

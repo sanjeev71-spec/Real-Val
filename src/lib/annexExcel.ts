@@ -94,6 +94,7 @@ function addAnnexure(wb: ExcelJS.Workbook, name: string, heading: string, note: 
   const percentSlab = text(value("CSlabType")).startsWith("%");
   for (const field of ANNEX_FIELDS) {
     const raw = field === "Director" ? director(value(field)) : value(field);
+    if (field === "CSlabType" && text(raw) === "") continue; // the slab is written in words in CSlab
     if (COSTING.includes(field) && blankOrZero(raw)) continue; // costing rows that are blank or nil are left out
     const row = ws.addRow([field, raw === "" || raw === undefined ? null : raw]);
     const cell = row.getCell(2);

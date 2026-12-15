@@ -88,9 +88,9 @@ export const COSTING_COLUMNS: { key: string; label: string }[][] = [
 
 /** C, D and A slabs side by side, each with its type and revenue. */
 export const SLAB_COLUMNS: { key: string; label: string }[][] = [
-  [{ key: "CSlab", label: "CSlab" }, { key: "CSlabType", label: "CSlabType" }, { key: "CoRev", label: "CoRev" }],
-  [{ key: "DSlab", label: "DSlab" }, { key: "DSlabType", label: "DSlabType" }, { key: "DirectorRevenue", label: "DirectorRevenue" }],
-  [{ key: "ASlab", label: "ASlab" }, { key: "ASlabType", label: "ASlabType" }, { key: "AssociateRevenue", label: "AssociateRevenue" }],
+  [{ key: "CSlab", label: "CSlab" }, { key: "CoRev", label: "CoRev" }],
+  [{ key: "DSlab", label: "DSlab" }, { key: "DirectorRevenue", label: "DirectorRevenue" }],
+  [{ key: "ASlab", label: "ASlab" }, { key: "AssociateRevenue", label: "AssociateRevenue" }],
 ];
 
 /**

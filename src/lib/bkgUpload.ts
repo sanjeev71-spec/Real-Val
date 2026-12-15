@@ -21,7 +21,7 @@ type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 type Row = Record<string, unknown>;
 
 export const BKG_UPLOAD_MAX = 500;
-export const BKG_TEMPLATE_COLUMNS = BKG_INPUT_KEYS;
+export const BKG_TEMPLATE_COLUMNS = BKG_INPUT_KEYS.filter((k) => !/^[CDA]SlabType$/.test(k)); // the slab is written in words in CSlab / DSlab / ASlab
 
 export interface BkgChange { field: string; from: unknown; to: unknown }
 export interface BkgUpdate { bkgId: string; changes: BkgChange[] }
@@ -207,7 +207,7 @@ export async function bkgTemplateXlsx(): Promise<Buffer> {
   const example: Record<string, string | number> = {
     BkgLoginDate: "20-10-2026", FormStatus: "Not Live", SourceOfLead: "Company Lead", PropertyType: "Studio",
     Emp: "Employee~Code", Client: "Example Client", ContactNo: "9800000000", Project: "Project name", UnitNo: "1403",
-    ...(COMPANY.manualMasters ? { Builder: "Builder name", ProjectLocation: "Sector, City", Area: 1000, BSPPSF: 5000, OtherChargesPSF: 0, PaymentPlan: "40-30-30", DSlab: 0, DSlabType: "" } : {}),
+    ...(COMPANY.manualMasters ? { Builder: "Builder name", ProjectLocation: "Sector, City", Area: 1000, BSPPSF: 5000, OtherChargesPSF: 0, PaymentPlan: "40-30-30", DSlab: 0 } : {}),
     OnFormDiscountPSF: 0, BrokerName: "", BrokerAmt: 0,
   };
   ws.addRow(BKG_TEMPLATE_COLUMNS.map((c) => example[c] ?? ""));
@@ -223,6 +223,7 @@ export async function bkgTemplateXlsx(): Promise<Buffer> {
     [`BkgID: leave blank to auto-generate (${COMPANY.idExample}...). Type one only to keep an ID from another system.`],
     ["Dates: dd-mm-yyyy or yyyy-mm-dd. BkgMonth defaults to BkgLoginDate."],
     ...(COMPANY.manualMasters ? [["Project MUST exist in the Project Master (Admin > Projects) - a row with any other project is rejected with the reason; add the project there first. Builder and ProjectLocation: leave them blank - they are filled from the Project Master (if you type them they must be the same as in the master, otherwise the row is rejected)."],, ["UnitNo, Area, PaymentPlan, BSPPSF, OtherChargesPSF, DSlab and DSlabType are TYPED in the file - they need not exist in any master. A blank one on a NEW booking is suggested from the Inventory / Price List masters when they have it; otherwise it stays blank. Branch is taken from the Associate's Emp row on the booking date when blank."]] : [["Blank cells of a NEW booking are filled automatically: Builder/ProjectLocation (Project), Area (Inventory), BSPPSF/OtherChargesPSF/PaymentPlan/DSlab/DSlabType (Price List on the booking date), Branch (Associate's Emp row on the booking date)."]]),
+    ["SLABS (CSlab, DSlab, ASlab): write the slab in words in the cell, e.g. 11% of BSP | 4000 psf | 500000 fix | 4000 lpsf. A plain number means the revenue itself. A formula starts with ="],
     [`Defaults for new bookings: ${Object.entries(NEW_BOOKING_DEFAULTS).map(([k, v]) => `${k} = ${v}`).join(", ")}.`],
     ["TO CORRECT EXISTING BOOKINGS: download the Bkg list (or a Data exceptions check), change the cells and upload that file as it is. A row whose BkgID is an existing booking is a correction of that booking (BkgID identifies it - do not change it)."],
     ["Blank cells keep the stored value. To empty a field on purpose, type [clear] in the cell. Calculated columns of a download (Director, DirectorRevenue, PendDue, L0_Emp ...) are ignored."],

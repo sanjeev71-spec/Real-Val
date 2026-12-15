@@ -4,6 +4,7 @@ import { Hierarchy } from "./calc/hierarchy";
 import { BKG_INPUT_KEYS, DATE_KEYS, FORM_STATUSES, NUMBER_KEYS, OPEN_STATUSES } from "./fields";
 import { employeeNames, priceListFor, type FormData, type MasterData } from "./masters";
 import { COMPANY, idPattern } from "./company";
+import { readSlabText } from "./calc/slabText";
 
 export type Errors = Record<string, string>;
 
@@ -97,7 +98,10 @@ export function validateBooking(d: FormData, m: MasterData, o: ValidateOpts): Er
   for (const k of NUMBER_KEYS) {
     const v = d[k];
     if (v === null || v === undefined) continue;
-    if (typeof v !== "number") e[k] = "Must be a number";
+    // a readable slab entry ("11% of BSP", "4000 psf") in CSlab / DSlab / ASlab, with the SlabType left blank
+    const typeV = /^[CDA]Slab$/.test(k) ? d[`${k}Type`] : undefined;
+    if (typeof v === "string" && typeV !== undefined && (typeV === null || String(typeV).trim() === "")) { try { readSlabText(v); } catch (err) { e[k] = err instanceof Error ? err.message : String(err); } }
+    else if (typeof v !== "number") e[k] = "Must be a number";
     else if (v < 0 && k !== "UnitAdj") e[k] = "Cannot be negative";
   }
   if (d.FormStatus && !FORM_STATUSES.includes(str(d.FormStatus) as never)) e.FormStatus = `Must be one of: ${FORM_STATUSES.join(", ")}`;
