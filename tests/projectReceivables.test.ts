@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import { projectReceivables, projectReceivablesWorkbook } from "../src/lib/projectReceivables";
+import { choose, listFor, startChoice } from "../src/lib/prChoices";
 
 const booking = (over: Record<string, unknown>) => ({ BkgID: "T1", FormStatus: "Live", Project: "P", Builder: "B", CoRev: 100, PendDue: 0, BillOS: 0, ...over });
 const rows = [
@@ -38,6 +39,23 @@ describe("Project Receivables", () => {
       ["Area", "NetBSPPSF", "TotalChargesPSF", "TotalCostAmt", "SPD-FormRevised", "SPD-RecdFromClient", "ChqAmt", "Recd%", "CSlab"]);
     expect([first("SPD-FormRevised"), first("SPD-RecdFromClient"), first("CSlab")]).toEqual([30, 70, 5000]);
     expect(header[header.indexOf("FutDue") + 1]).toBe("OverRecd");
+  });
+
+  it("links the Project and Builder lists", () => {
+    const pairs = [{ project: "P1", builder: "B1" }, { project: "P2", builder: "B1" }, { project: "P3", builder: "B2" }, { project: "P3", builder: "B3" }];
+    const none = startChoice(pairs, "", "");
+    const byBuilder = choose(pairs, none, "builder", "B1");
+    expect([listFor(pairs, byBuilder, "project"), byBuilder.project]).toEqual([["P1", "P2"], ""]);
+    // one builder only: filled in, and the project list stays open to change
+    const byProject = choose(pairs, none, "project", "P1");
+    expect([byProject.builder, listFor(pairs, byProject, "builder"), listFor(pairs, byProject, "project")]).toEqual(["B1", ["B1"], ["P1", "P2", "P3"]]);
+    // more than one builder: listed, none picked
+    const two = choose(pairs, byProject, "project", "P3");
+    expect([two.builder, listFor(pairs, two, "builder")]).toEqual(["", ["B2", "B3"]]);
+    // a builder with one project fills the project in
+    expect(choose(pairs, none, "builder", "B2")).toEqual({ project: "P3", builder: "B2", auto: "project" });
+    // a project that does not fit the chosen builder replaces it
+    expect(choose(pairs, byBuilder, "project", "P3").builder).toBe("");
   });
 
   it("filters by builder, and writes the two sheets", async () => {

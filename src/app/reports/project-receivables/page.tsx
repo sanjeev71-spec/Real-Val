@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PrFilterBoxes } from "@/components/PrFilterBoxes";
 import { requireUser } from "@/lib/auth";
 import { computedBookings } from "@/lib/data";
 import { fmtNum } from "@/lib/format";
@@ -25,10 +26,7 @@ export default async function ProjectReceivablesPage({ searchParams }: { searchP
       </div>
 
       <form method="get" className="card flex flex-wrap items-end gap-3 py-3">
-        <div><label className="label" htmlFor="project">Project</label>
-          <select id="project" name="project" className="input" defaultValue={filter.project}><option value="">All</option>{r.options.projects.map((x) => <option key={x}>{x}</option>)}</select></div>
-        <div><label className="label" htmlFor="builder">Builder</label>
-          <select id="builder" name="builder" className="input" defaultValue={filter.builder}><option value="">All</option>{r.options.builders.map((x) => <option key={x}>{x}</option>)}</select></div>
+        <PrFilterBoxes key={qs} pairs={r.pairs} project={filter.project} builder={filter.builder} />
         <button className="btn btn-primary">Search</button>
         {qs && <Link className="btn" href="/reports/project-receivables">Clear search</Link>}
         <span className="text-sm text-[var(--muted)]">{fmtNum(r.rows.length)} booking(s): Live {fmtNum(r.live)}, Not Live {fmtNum(r.notLive)}</span>

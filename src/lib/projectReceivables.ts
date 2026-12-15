@@ -51,6 +51,8 @@ export function projectReceivables(all: Row[], filter: PrFilter = {}) {
       return { ...line, count: of.filter((r) => figure(r, line.field) !== 0).length, amount: of.reduce((a, r) => a + figure(r, line.field), 0) };
     }),
     options: { projects: names("Project"), builders: names("Builder") },
+    // which project goes with which builder, for the linked search boxes
+    pairs: [...new Map(sold.map((r) => ({ project: text(r.Project), builder: text(r.Builder) })).map((p) => [`${p.project}\n${p.builder}`, p])).values()],
   };
 }
 
