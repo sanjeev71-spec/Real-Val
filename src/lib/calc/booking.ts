@@ -1,5 +1,8 @@
 // Port of every calculated column in the Excel Bkg table.
 import { codeOf, eq, isoToSerial, N, num, round, str, type Cell } from "./excel";
+import { evalSlabFormula, isFormula } from "./slabFormula";
+import { slabPair } from "./slabText";
+import { NOTE_FIELDS } from "./slabNotes";
 import { COMPANY } from "../company";
 import { Hierarchy, overrideAt, type OverrideRule } from "./hierarchy";
 
@@ -41,14 +44,21 @@ export type BookingRow = Record<string, Cell>;
 const signed = (e: ExpRow) => (eq(e.rp, "Receipt") ? num(e.gross) : eq(e.rp, "Payment") ? -num(e.gross) : 0);
 const netBill = (e: ExpRow) => signed(e) + num(e.gst) - num(e.tds);
 
-/** The eight slab types shared by CoRev, DirectorRevenue and AssociateRevenue. */
+/** The slab types shared by CoRev, DirectorRevenue and AssociateRevenue. A number in SlabType is the revenue itself;
+ *  a formula (=...) is worked out from the booking fields given in vars (Slab = this slab). */
 export function slabValue(
   p: { A: number; b: number; ig: number; NP: number; Sc: number; fr: number; AR: number; of: number; TC: number },
   slab: Cell,
   slabType: Cell,
+  vars?: Record<string, number>,
 ): number | "" {
   const sl = round(N(slab), 6);
   if (typeof slabType === "number") return slabType;
+  if (isFormula(slabType)) {
+    try { return evalSlabFormula(String(slabType), { ...vars, Slab: sl }); } catch { return ""; }
+  }
+  const asNum = typeof slabType === "string" && slabType.trim() !== "" ? Number(slabType.replace(/[,s₹]/g, "")) : NaN;
+  if (Number.isFinite(asNum)) return asNum; // a number saved as text
   const { A, b, ig, NP, Sc, fr, AR, of, TC } = p;
   if (A === 0 || b === 0 || TC === 0 || sl === 0) return 0;
   switch (str(slabType).toUpperCase()) {
@@ -61,6 +71,17 @@ export function slabValue(
     case "LPSFB": return A * (b - ig - of - sl);
     default: return "";
   }
+}
+
+/** Numbers a slab formula may use: every numeric input field plus the cost columns worked out above. */
+export function slabVars(input: BookingInput, calc: BookingRow): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const k of NOTE_FIELDS) out[k] = 0; // fields a booking does not carry count as 0
+  for (const [k, v] of Object.entries({ ...input, ...calc })) {
+    if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
+    else if (v === null || v === undefined || v === "") out[k] = 0;
+  }
+  return out;
 }
 
 const EXCLUDED_STATUSES = ["OA", "Cancel", "IC Bkg"];
@@ -175,11 +196,15 @@ export function computeBooking(input: BookingInput, ctx: CalcContext): BookingRo
   // ---- revenue by slab
   const p = { A: Area, b: v("BSPPSF"), ig: v("InaugralDiscountPSF"), NP, Sc, fr, AR, of: v("OnFormDiscountPSF"), TC: tcPsf };
   const br = N(num(input.BrokerAmt)), cn = N(num(input.CreditNoteAmt));
-  const co = slabValue(p, num(input.CSlab), input.CSlabType);
+  const fv = slabVars(input, r);
+  const cp = slabPair(input.CSlab, input.CSlabType);
+  const co = slabValue(p, num(cp.slab), cp.type, fv);
   const coRev: number | "" = co === "" ? "" : round(co, 0);
-  const dv = slabValue(p, num(input.DSlab), input.DSlabType);
+  const dp = slabPair(input.DSlab, input.DSlabType);
+  const dv = slabValue(p, num(dp.slab), dp.type, { ...fv, CoRev: N(coRev) });
   const dirRev: number | "" = dv === "" ? "" : round(dv - br - cn, 0);
-  const av = slabValue(p, num(input.ASlab), input.ASlabType);
+  const ap = slabPair(input.ASlab, input.ASlabType);
+  const av = slabValue(p, num(ap.slab), ap.type, { ...fv, CoRev: N(coRev) });
   const assocRev: number | "" = av === "" ? "" : round(av - br - cn, 0);
   r.CoRev = coRev;
   r.DirectorRevenue = dirRev;
