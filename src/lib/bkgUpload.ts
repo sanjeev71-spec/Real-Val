@@ -170,13 +170,21 @@ export async function checkBkgUpload(rawIn: Row[], opts: BkgUploadOpts): Promise
 /** Applies a prepared upload inside a transaction. A booking changed by someone else since the upload was prepared is refused. */
 export async function applyBkgUpload(tx: Tx, d: BkgUploadData, userId: number): Promise<string> {
   for (const u of d.newUnits ?? []) await tx.insert(s.inventory).values(u).onConflictDoNothing();
-  for (const u of d.updates ?? []) {
-    const [cur] = await tx.select().from(s.bookings).where(eq(s.bookings.bkgId, u.bkgId));
-    if (!cur) throw new Error(`${u.bkgId} no longer exists`);
-    for (const c of u.changes) if (valKey(c.field, cur.data[c.field]) !== valKey(c.field, c.from)) throw new Error(`${u.bkgId} was changed after this upload was prepared - upload again`);
-    const data = { ...cur.data };
-    for (const c of u.changes) data[c.field] = (c.to ?? null) as string | number | null;
-    await tx.update(s.bookings).set({ data, updatedAt: new Date() }).where(eq(s.bookings.bkgId, u.bkgId));
+  // One read and one write for all the changed bookings (a round trip per booking ran past the time limit for a few hundred rows)
+  const ups = d.updates ?? [];
+  if (ups.length) {
+    const cur = await tx.select().from(s.bookings).where(inArray(s.bookings.bkgId, ups.map((u) => u.bkgId)));
+    const byId = new Map(cur.map((b) => [b.bkgId, b]));
+    const rows: { bkg_id: string; data: Record<string, unknown> }[] = [];
+    for (const u of ups) {
+      const c0 = byId.get(u.bkgId);
+      if (!c0) throw new Error(`${u.bkgId} no longer exists`);
+      for (const c of u.changes) if (valKey(c.field, c0.data[c.field]) !== valKey(c.field, c.from)) throw new Error(`${u.bkgId} was changed after this upload was prepared - upload again`);
+      const data: Record<string, unknown> = { ...c0.data };
+      for (const c of u.changes) data[c.field] = c.to ?? null;
+      rows.push({ bkg_id: u.bkgId, data });
+    }
+    await tx.execute(sql`update bookings as b set data = v.data, updated_at = now() from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as v(bkg_id text, data jsonb) where b.bkg_id = v.bkg_id`);
   }
   const ids = d.creates?.length ? await insertBookings(tx, d.creates, "bulk", userId) : [];
   return `${ids.length} new · ${(d.updates ?? []).length} changed${d.newUnits?.length ? ` · ${d.newUnits.length} unit(s) added to inventory` : ""}`;
