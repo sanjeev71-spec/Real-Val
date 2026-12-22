@@ -503,3 +503,12 @@ export async function setEventDateAction(form: FormData): Promise<void> {
   await setEventDate(grp, date, user.id);
   revalidate("/", "layout");
 }
+
+/** Change an employee's code and / or name everywhere it is stored (Master only). apply = false: preview the places and counts. */
+export async function renameEmployeeAction(oldCode: string, newName: string, newCode: string, apply: boolean) {
+  const user = await requireUser(["master"]);
+  const { renameEmployee } = await import("@/lib/empRename");
+  const r = await renameEmployee(oldCode, newName, newCode, apply, user.id);
+  if (apply && r.ok) revalidatePath("/", "layout");
+  return r;
+}

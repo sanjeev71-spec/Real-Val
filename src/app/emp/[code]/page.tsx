@@ -5,9 +5,11 @@ import { currentPeriods, employeesWithCalc } from "@/lib/data";
 import { fmtDate, fmtNum } from "@/lib/format";
 import { PERSON_FIELDS } from "@/lib/empFields";
 import { EmpEditor } from "@/components/EmpEditor";
+import { EmpRename } from "@/components/EmpRename";
 import { SEAT_CHARGED } from "@/lib/company";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // Change code / name rewrites many tables
 
 const TABS = [
   ["", "History"],
@@ -15,6 +17,7 @@ const TABS = [
   ["correct", "Correct details"],
   ["exit", "Exit"],
   ["rejoin", "Rejoin"],
+  ["rename", "Change code / name"],
 ] as const;
 
 export default async function EmpPage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ tab?: string; period?: string }> }) {
@@ -39,7 +42,7 @@ export default async function EmpPage({ params, searchParams }: { params: Promis
         <span className={`pill ${exited ? "bg-slate-200" : "bg-green-100 text-green-800"}`}>{exited ? `Left ${fmtDate(cur.changeDateTo)}` : "Active"}</span>
       </div>
       <nav className="flex flex-wrap gap-2">
-        {TABS.filter(([t]) => (exited ? t === "" || t === "correct" || t === "rejoin" : t !== "rejoin")).map(([t, label]) => (
+        {TABS.filter(([t]) => (t === "rename" ? user.role === "master" : exited ? t === "" || t === "correct" || t === "rejoin" : t !== "rejoin")).map(([t, label]) => (
           <Link key={t} className={`btn ${tab === t ? "btn-primary" : ""}`} href={`/emp/${encodeURIComponent(code)}${t ? `?tab=${t}` : ""}`}>{label}</Link>
         ))}
       </nav>
@@ -95,6 +98,7 @@ export default async function EmpPage({ params, searchParams }: { params: Promis
         </>
       )}
       {tab === "exit" && !exited && <EmpEditor mode="exit" role={user.role} employees={names} current={current as never} reportees={reportees} />}
+      {tab === "rename" && user.role === "master" && <EmpRename emp={cur.emp} />}
       {tab === "rejoin" && exited && <EmpEditor mode="rejoin" role={user.role} employees={names} current={current as never} />}
     </div>
   );
