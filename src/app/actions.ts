@@ -512,3 +512,12 @@ export async function renameEmployeeAction(oldCode: string, newName: string, new
   if (apply && r.ok) revalidatePath("/", "layout");
   return r;
 }
+
+/** Remove a rejoin entered by mistake and set the right exit date (Master only). apply = false: preview. */
+export async function undoRejoinAction(code: string, exitDate: string, apply: boolean) {
+  const user = await requireUser(["master"]);
+  const { undoRejoin } = await import("@/lib/undoRejoin");
+  const r = await undoRejoin(code, exitDate, apply, user.id);
+  if (apply && r.ok) revalidatePath("/", "layout");
+  return r;
+}
