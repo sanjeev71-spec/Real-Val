@@ -1,5 +1,7 @@
 // Parity: the Demand report must match the Excel DemandAll sheet (except the date columns that the
-// sheet fixes by hand and the TODAY-based delay days).
+// sheet fixes by hand and the TODAY-based delay days). Effective TCWithGST is not compared with the sheet: since
+// 2026-12 it is GST base + GST (GST base = cost + revised amount - the higher of revised amount and SPD), so it is
+// checked against that rule instead.
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +18,7 @@ const load = (n: string) => JSON.parse(readFileSync(join(dir, `${n}.json`), "utf
 const MAP: [string, string][] = [
   ["Director", "Director"], ["BrokerName", "BrokerName"], ["Client", "Client"], ["Area", "Area"], ["BSPPSF", "BSPPSF"],
   ["AgreementRevisedPSF", "AgreementRevisedPSF"], ["OtherChargesPSF", "OtherChargesPSF"], ["TotalCostPSF", "TotalCostPSF"],
-  ["TotalCostAmt", "TotalCostAmt"], ["GST", "GST"], ["Effective TotalCostAmt", "EffTotalCostAmt"], ["Effective TCWithGST", "EffTCWithGST"],
+  ["TotalCostAmt", "TotalCostAmt"], ["GST", "GST"], ["Effective TotalCostAmt", "EffTotalCostAmt"],
   ["ChqAmt Recd", "ChqAmt"], ["1st Demand Due Date", "FirstDueDate"], ["1st Demand Amt (40%)", "FirstDemandAmt"],
   ["Net Recd (excl GST)", "NetRecdExGST"], ["1st AgreementRevised Offset", "FirstAROffset"], ["1st Net Demand", "FirstNetDemand"],
   ["1st Net Demand Including GST", "FirstNetDemandGST"], ["BBA Status", "BBAStatus"], ["SPD", "ExpectedSPD"], // the sheet's SPD = Area x AgreementRevisedPSF (the report's "SPD due")
@@ -40,6 +42,8 @@ describe.skipIf(!hasData || process.env.NEXT_PUBLIC_COMPANY === "trpl")("Demand 
       const b = byId.get(xl.BkgID);
       if (!b) { diffs.push(`${xl.BkgID} missing`); continue; }
       const d = computeDemand(b, { today: 0, structureDate: null, possessionDate: null }) as unknown as Record<string, unknown>;
+      const want = Number(d.GSTBase) + Number(d.GST);
+      if (Math.abs(Number(d.EffTCWithGST) - want) >= 1e-4) diffs.push(`${xl.BkgID} Effective TCWithGST: app=${d.EffTCWithGST} expected GST base + GST=${want}`);
       for (const [x, k] of MAP) {
         const a = xl[x] ?? (typeof d[k] === "number" ? 0 : "");
         const v = d[k];
