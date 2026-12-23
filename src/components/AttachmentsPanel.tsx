@@ -6,7 +6,7 @@ export interface AttachmentRow { id: number; filename: string; mime: string; siz
 
 const kb = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
-/** Files attached to an Exp document: cheque images, NOC copies, bank slips. */
+/** Files attached to an Exp document (cheque images, NOC copies, bank slips) or to a booking (forms, BBA). */
 export function AttachmentsPanel({ base, items, userId, isMaster }: { base: string; items: AttachmentRow[]; userId: number; isMaster: boolean }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);

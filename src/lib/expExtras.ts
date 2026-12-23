@@ -114,7 +114,7 @@ export async function draftById(id: number, userId: number) {
   return d ?? null;
 }
 
-/** Attachments of a document (without the file bytes). */
+/** Attachments of an Exp document, or of a booking (base = bkg:<BkgID>), without the file bytes. */
 export async function attachmentsOf(base: string) {
   const db = await getDb();
   return db.select({

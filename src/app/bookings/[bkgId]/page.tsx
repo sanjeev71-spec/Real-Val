@@ -6,6 +6,10 @@ import { bkgHistory } from "@/lib/bkgHistory";
 import { BookingView } from "@/components/BookingView";
 import { EventTable } from "@/components/EventTable";
 import { eventGroups, syncBookingEventsQuietly } from "@/lib/bookingEvents";
+import { AttachmentsPanel } from "@/components/AttachmentsPanel";
+import { attachmentsOf } from "@/lib/expExtras";
+import { getDb, schema as s } from "@/lib/db";
+import { BKG_PREFIX } from "@/lib/attachmentKey";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +22,9 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   const history = user.role === "sales" ? null : await bkgHistory(String(row.BkgID));
   if (user.role !== "sales") await syncBookingEventsQuietly(); // pick up anything not yet recorded
   const events = user.role === "sales" ? null : await eventGroups({ bkgId: String(row.BkgID) });
+  // files can be seen and added by Admin and Master only, as on Exp
+  const files = user.role === "sales" ? null : await attachmentsOf(BKG_PREFIX + String(row.BkgID));
+  const names = files?.length ? new Map((await (await getDb()).select({ id: s.users.id, name: s.users.name }).from(s.users)).map((u) => [u.id, u.name])) : null;
   return (
     <div className="space-y-4">
       {saved && <div className="card border-green-300 bg-green-50 text-sm">Saved - the change is logged under Exp/Emp/Bkg approvals.</div>}
@@ -28,6 +35,10 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         {[row.BkgID, row.Client, row.Builder, row.Project, row.UnitNo].map((x) => String(x ?? "").trim()).filter(Boolean).join(" ~ ")}
       </h1>
       <BookingView row={row} />
+      {files && (
+        <AttachmentsPanel base={BKG_PREFIX + String(row.BkgID)} userId={user.id} isMaster={user.role === "master"}
+          items={files.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, size: a.size, uploadedBy: a.uploadedBy, uploadedByName: names?.get(a.uploadedBy) ?? "—", createdAt: a.createdAt.toISOString() }))} />
+      )}
       {events && (
         <section className="card overflow-x-auto">
           <h2 className="h2">Events (month by month)</h2>
