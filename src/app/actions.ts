@@ -521,3 +521,12 @@ export async function undoRejoinAction(code: string, exitDate: string, apply: bo
   if (apply && r.ok) revalidatePath("/", "layout");
   return r;
 }
+
+/** Join back-to-back history rows that hold the same details (Master only). */
+export async function mergePeriodsAction(code: string) {
+  const user = await requireUser(["master"]);
+  const { mergePeriods } = await import("@/lib/mergePeriods");
+  const r = await mergePeriods(code, user.id);
+  if (r.ok) revalidatePath("/", "layout");
+  return r;
+}

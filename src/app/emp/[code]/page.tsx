@@ -8,6 +8,8 @@ import { EmpEditor } from "@/components/EmpEditor";
 import { EmpRename } from "@/components/EmpRename";
 import { EmpUndoRejoin } from "@/components/EmpUndoRejoin";
 import { rejoinPlan } from "@/lib/rejoinPlan";
+import { EmpMergeRows } from "@/components/EmpMergeRows";
+import { mergePlan } from "@/lib/mergePlan";
 import { SEAT_CHARGED } from "@/lib/company";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +22,7 @@ const TABS = [
   ["exit", "Exit"],
   ["rejoin", "Rejoin"],
   ["undo", "Undo rejoin"],
+  ["merge", "Merge identical rows"],
   ["rename", "Change code / name"],
 ] as const;
 
@@ -33,6 +36,7 @@ export default async function EmpPage({ params, searchParams }: { params: Promis
   const cur = periods[0];
   const exited = cur.changeDateTo !== null;
   const undo = user.role === "master" ? rejoinPlan(periods) : null; // only for someone with a break in their history
+  const merge = user.role === "master" ? mergePlan(periods.map(({ calc: _m, ...r }) => r)) : []; // back-to-back rows with the same details
   const names = [...new Set(all.map((r) => r.emp))].sort();
   const reportees = currentPeriods(all).filter((r) => r.changeDateTo === null && r.reportingHead === cur.emp && r.emp !== cur.emp).map((r) => r.emp);
   const sel = periods.find((p) => String(p.id) === period) ?? cur;
@@ -46,7 +50,7 @@ export default async function EmpPage({ params, searchParams }: { params: Promis
         <span className={`pill ${exited ? "bg-slate-200" : "bg-green-100 text-green-800"}`}>{exited ? `Left ${fmtDate(cur.changeDateTo)}` : "Active"}</span>
       </div>
       <nav className="flex flex-wrap gap-2">
-        {TABS.filter(([t]) => (t === "rename" ? user.role === "master" : t === "undo" ? undo !== null : exited ? t === "" || t === "correct" || t === "rejoin" : t !== "rejoin")).map(([t, label]) => (
+        {TABS.filter(([t]) => (t === "rename" ? user.role === "master" : t === "undo" ? undo !== null : t === "merge" ? merge.length > 0 : exited ? t === "" || t === "correct" || t === "rejoin" : t !== "rejoin")).map(([t, label]) => (
           <Link key={t} className={`btn ${tab === t ? "btn-primary" : ""}`} href={`/emp/${encodeURIComponent(code)}${t ? `?tab=${t}` : ""}`}>{label}</Link>
         ))}
       </nav>
@@ -103,6 +107,7 @@ export default async function EmpPage({ params, searchParams }: { params: Promis
       )}
       {tab === "exit" && !exited && <EmpEditor mode="exit" role={user.role} employees={names} current={current as never} reportees={reportees} />}
       {tab === "undo" && undo && <EmpUndoRejoin emp={cur.emp} exitDate={undo.keep.changeDateTo ?? ""} />}
+      {tab === "merge" && merge.length > 0 && <EmpMergeRows emp={cur.emp} groups={merge.map((g) => ({ from: g.from, to: g.keep.changeDateTo, rows: [...g.remove, g.keep].map((r) => ({ from: r.changeDateFrom, to: r.changeDateTo })) }))} />}
       {tab === "rename" && user.role === "master" && <EmpRename emp={cur.emp} />}
       {tab === "rejoin" && exited && <EmpEditor mode="rejoin" role={user.role} employees={names} current={current as never} />}
     </div>
