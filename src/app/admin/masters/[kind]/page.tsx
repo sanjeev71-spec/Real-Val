@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
+import { COMPANY } from "@/lib/company";
 import { MASTER_DEFS, masterOpen } from "@/lib/masterDefs";
 import { loadMasterRows, projectsSeeded } from "@/lib/masterData";
 import { MasterManager } from "@/components/MasterManager";
@@ -12,7 +13,8 @@ export default async function MasterPage({ params }: { params: Promise<{ kind: s
   const { kind } = await params;
   if (!masterOpen(kind)) notFound();
   const rows = await loadMasterRows(kind);
-  const canSeed = kind === "projects" && !(await projectsSeeded());
+  // "Create from Bkg" replaces the whole list, so it is offered only where the masters are typed (TRPL)
+  const canSeed = kind === "projects" && COMPANY.manualMasters && !(await projectsSeeded());
   const def = MASTER_DEFS[kind];
   return (
     <div className="space-y-4">

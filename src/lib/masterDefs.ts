@@ -1,6 +1,6 @@
 import { COMPANY } from "./company";
 
-// Project, Inventory and Price List masters (TRPL; RealV uses the Inventory and Price list pages): column definitions shared by the pages, the upload and the template.
+// Project, Inventory and Price List masters: column definitions shared by the pages, the upload and the template.
 export type MasterKind = "projects" | "inventory" | "pricelist";
 export interface MasterCol { key: string; label: string; type: "text" | "num" | "date"; req?: boolean; aliases?: string[] }
 export interface MasterDef { kind: MasterKind; title: string; blurb: string; cols: MasterCol[]; example: Record<string, string | number> }
@@ -48,8 +48,8 @@ export const MASTER_DEFS: Record<MasterKind, MasterDef> = {
 };
 
 export const isMasterKind = (k: string): k is MasterKind => k in MASTER_DEFS;
-/** Masters with a page: all three where the masters are typed (TRPL); Inventory and Price list only on RealV (its Project list comes from the import). */
-export const masterOpen = (k: string): k is MasterKind => isMasterKind(k) && (COMPANY.manualMasters || k !== "projects");
+/** Masters with a page: all three, in both companies. */
+export const masterOpen = isMasterKind;
 const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** Column key for a file header (label, key or alias, ignoring case and punctuation), or null. */
 export function masterKeyOfHeader(kind: MasterKind, header: string): string | null {

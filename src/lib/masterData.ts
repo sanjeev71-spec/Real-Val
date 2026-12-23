@@ -1,4 +1,5 @@
 import "server-only";
+import { COMPANY } from "./company";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
 import { eq, sql } from "drizzle-orm";
@@ -300,6 +301,7 @@ export async function projectsFromBkg(): Promise<{ rows: ProjectRow[]; conflicts
  * The list that is there now (from the old import) is REPLACED by it. Projects whose bookings disagree on builder / location are returned for checking.
  */
 export async function seedProjectsFromBkg(): Promise<{ added: number; replaced: number; conflicts: ProjectConflict[] }> {
+  if (!COMPANY.manualMasters) throw new Error("Add projects by hand or by upload.");
   if (await projectsSeeded()) throw new Error("The Project Master was already created from Bkg once. Add new projects by hand or by upload.");
   const db = await getDb();
   const { rows, conflicts } = await projectsFromBkg();
