@@ -5,7 +5,7 @@ import { CALC_CELL_COLOUR, CALC_COLOUR, EXP_DOWNLOAD_COLUMNS, EXP_GROUP_COL, EXP
 import { sortBkgByDate } from "@/lib/bkgFilter";
 import type { employeesWithCalc } from "@/lib/data";
 import { COMPANY, SEAT_CHARGED } from "@/lib/company";
-import { addEmpActionList } from "@/lib/empActionList";
+import { latestFirst, addEmpActionList } from "@/lib/empActionList";
 import { addDropDowns } from "@/lib/dropDowns";
 
 // One place that builds the Bkg and Exp workbooks, so the Bkg, Exp and Data exceptions downloads always have the same format.
@@ -124,11 +124,11 @@ export async function expWorkbook(rowsNewestFirst: Row[], remarks: Map<number, s
 export async function empWorkbook(rows: Awaited<ReturnType<typeof employeesWithCalc>>, into?: ExcelJS.Workbook): Promise<ArrayBuffer> {
   const cols: [string, (r: (typeof rows)[number]) => unknown][] = [
     // typed columns that make a row an Emp upload action (blank Action = reference row, ignored on upload)
-    ...([["Action", () => null], ["Emp Code", (r) => r.emp.split("~")[1] ?? ""], ["Name", () => null], ["Effective From", () => null], ["Exit Date", () => null], ["Reportees Move To", () => null]] as [string, (r: (typeof rows)[number]) => unknown][]),
-    ["Applicable", (r) => r.applicable], ["ManMonths", (r) => r.calc.manMonths], ...(SEAT_CHARGED ? [["SeatCost", (r: (typeof rows)[number]) => r.calc.seatCost] as [string, (r: (typeof rows)[number]) => unknown]] : []),
+    ["Action", () => null], ["Effective Date", () => null], ["Reportees Move To", () => null],
     ["Emp", (r) => r.emp], ["ReportingHead", (r) => r.reportingHead], ["Director", (r) => r.calc.director],
     ["Status", (r) => r.status], ["Gender", (r) => r.gender], ["Branch", (r) => r.branch], ["Type", (r) => r.type],
     ["RevShare", (r) => r.revShare], ["ExpShare", (r) => r.expShare], ["DOJ", (r) => r.doj],
+    ["Applicable", (r) => r.applicable], ["ManMonths", (r) => r.calc.manMonths], ...(SEAT_CHARGED ? [["SeatCost", (r: (typeof rows)[number]) => r.calc.seatCost] as [string, (r: (typeof rows)[number]) => unknown]] : []),
     ["ChangeDateFrom", (r) => r.changeDateFrom], ["ChangeDateTo", (r) => r.changeDateTo ?? new Date().toISOString().slice(0, 10)],
     ["DOExit/Change", (r) => r.exitDate], ["DaysWorked", (r) => r.calc.daysWorked], ["Company", (r) => r.company],
     ["Designation", (r) => r.designation], ["Department", (r) => r.department], ["Remarks", (r) => r.remarks],
@@ -138,11 +138,11 @@ export async function empWorkbook(rows: Awaited<ReturnType<typeof employeesWithC
     ["Aadhaar", (r) => r.aadhaar], ["Bank Name", (r) => r.bankName], ["BankA/cNo", (r) => r.bankAccount], ["IFSC", (r) => r.ifsc],
     ["SeatChargeStart", (r) => r.seatChargeStart], ["Key", (r) => r.calc.key],
   ];
-  const dateCols = new Set(["DOJ", "ChangeDateFrom", "ChangeDateTo", "DOExit/Change", "DOB", "SeatChargeStart", "Effective From", "Exit Date"]);
+  const dateCols = new Set(["DOJ", "ChangeDateFrom", "ChangeDateTo", "DOExit/Change", "DOB", "SeatChargeStart", "Effective Date"]);
   const wb = into ?? new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Emp");
   ws.columns = cols.map(([h]) => ({ header: h, key: h, width: Math.max(10, h.length + 2), style: dateCols.has(h) ? { numFmt: "dd-mm-yyyy" } : {} }));
-  for (const r of rows)
+  for (const r of latestFirst(rows))
     ws.addRow(Object.fromEntries(cols.map(([h, f]) => {
       const v = f(r);
       return [h, dateCols.has(h) && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00Z`) : v ?? null];
@@ -152,7 +152,7 @@ export async function empWorkbook(rows: Awaited<ReturnType<typeof employeesWithC
   const hdr = ws.getRow(1);
   hdr.font = { bold: true };
   cols.forEach(([h], i) => { hdr.getCell(i + 1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: derived.has(h) ? CALC_COLOUR : FILL_COLOUR } }; });
-  ws.views = [{ state: "frozen", zoomScale: 90, ySplit: 1, xSplit: 10 }]; // panes frozen at K2
+  ws.views = [{ state: "frozen", zoomScale: 90, ySplit: 1, xSplit: 4 }]; // panes frozen at E2: Action, date, move-to and Emp stay in view
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
   addEmpActionList(ws, 1, rows.length + 300); // Action drop-down, with room for new employees added at the bottom
   await addDropDowns(ws, rows.length + 300);
@@ -160,10 +160,10 @@ export async function empWorkbook(rows: Awaited<ReturnType<typeof employeesWithC
   const help = wb.addWorksheet("Legend");
   [
     ["HOW TO READ THIS FILE"],
-    ["Light green headings = typed by hand and read on upload (Action, Emp Code, Name, Effective From, Exit Date, Reportees Move To and the Emp details)."],
+    ["Light green headings = typed by hand and read on upload (Action, Effective Date, Reportees Move To and the Emp details)."],
     ["Light grey headings = derived by the system: Director, history dates (ChangeDateFrom / ChangeDateTo / DOExit-Change), days worked, man-months, seat cost, key."],
-    ["One row per history period of each employee. To upload changes, type an Action on the employee's LATEST row (New, Change, Correct, Exit or Rejoin) and edit only the cells that change, then Master uploads the file on Accounts > Data file (sheet Emp). Rows with a blank Action are reference only."],
-    ["Change = new history row from Effective From (ReportingHead, Branch, Type, RevShare, ExpShare, Status ... change this way; Inactive is not allowed here - leaving is an Exit). Correct = fix details on the current row (Applicable, Designation, personal details ...). Exit = leaves on Exit Date. Rejoin = came back after leaving (Effective From = rejoining date, Exit Date = last day of the earlier stint). Pick the Action from the drop-down in its cell. New = add a row at the bottom with Emp Code, Name, ReportingHead and DOJ. [clear] empties a cell."],
+    ["HOW TO SEND CHANGES: one row per person. On the person's LATEST row (the first of their rows, above the older history) pick an Action, type the Effective Date (dd-mm-yyyy) and overwrite only the cells that change. Rows with a blank Action are reference only."],
+    ["New = add a row at the bottom: Emp as Name~Code, ReportingHead, Effective Date = joining date. Change = new reporting head, branch, designation, share etc. from the Effective Date (leaving is an Exit, not a Change). Exit = Effective Date is the last working day; the team moves one level up, or to Reportees Move To if you fill it. Rejoin = Effective Date is the rejoining date (if the site still shows them working, also type the last day of the earlier stint in DOExit/Change). Correct = fix a wrong value such as mobile, PAN or bank; leave Effective Date blank. [clear] empties a cell."],
   ].forEach((r) => help.addRow(r));
   help.getRow(2).getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: FILL_COLOUR } };
   help.getRow(3).getCell(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: CALC_COLOUR } };

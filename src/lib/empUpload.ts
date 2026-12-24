@@ -5,6 +5,7 @@ import { CALC_COLOUR, FILL_COLOUR } from "./expLayout";
 import { COMPANY } from "./company";
 import { addEmpActionList } from "./empActionList";
 import { addDropDowns } from "./dropDowns";
+import { parseDate } from "./validate";
 
 // Emp upload: one row = one action on one employee.
 //   New     - add an employee (first history row)          needs Emp Code, Name, ReportingHead, DOJ
@@ -79,7 +80,8 @@ const heading = Object.fromEntries(EMP_UPLOAD_COLUMNS.map(([h, f]) => [h.toLower
 const headingOf = Object.fromEntries(EMP_UPLOAD_COLUMNS.map(([h, f]) => [f, h]));
 const show = (v: unknown) => (v === null || v === undefined || v === "" ? "" : String(v));
 
-export async function checkEmpUpload(rawRows: Record<string, unknown>[], rowNos?: number[]): Promise<EmpUploadCheck> {
+/** `singleDate`: the file has the one "Effective Date" column, so messages about a date name that column. */
+export async function checkEmpUpload(rawRows: Record<string, unknown>[], rowNos?: number[], singleDate = false): Promise<EmpUploadCheck> {
   const warnings: string[] = [];
   const cols = new Set(rawRows.flatMap((r) => Object.keys(r)));
   const unknown = [...cols].filter((c) => c && !(c.trim().toLowerCase() in heading));
@@ -145,6 +147,15 @@ export async function checkEmpUpload(rawRows: Record<string, unknown>[], rowNos?
       for (const [k, v] of Object.entries(built.errors)) errors[headingOf[k] ?? (k.startsWith("reassign:") ? `Reportee ${k.slice(9)}` : k)] = v;
     }
 
+    if (action === "create" && f.effectiveFrom && f.doj && parseDate(f.effectiveFrom) !== parseDate(f.doj)) errors.DOJ = "Effective Date and DOJ differ - both mean the joining date";
+    if (singleDate) {
+      const columns: [string, string][] = action === "exit" || action === "correct" ? [["Exit Date", "Effective Date"]] : [["Effective From", "Effective Date"], ["Exit Date", "DOExit/Change"]];
+      for (const [old, now] of columns) {
+        for (const k of Object.keys(errors)) errors[k] = errors[k].split(old).join(now);
+        if (errors[old]) { errors[now] = errors[old]; delete errors[old]; }
+      }
+    }
+
     const changes: EmpUploadRow["changes"] = [];
     if (built && !Object.keys(errors).length) {
       const d = built.data;
@@ -185,13 +196,17 @@ const sameValue = (a: unknown, b: unknown) => {
 };
 
 /**
- * The Emp sheet of the combined Bkg/Exp/Emp file. It has the Emp download's columns plus typed Action, Emp Code, Name, Effective From,
- * Exit Date and Reportees Move To. A row is read only when its Action is filled (blank = reference row). Cells that still hold the
- * stored value are dropped, so a Change / Correct row carries just what was edited. Rows keep their sheet row number in messages.
+ * The Emp sheet of the Emp download and of the combined Bkg/Exp/Emp file. It has the Emp columns plus typed Action, Effective Date and
+ * Reportees Move To. One Effective Date serves every action: joining (New), start of the change (Change), last working day (Exit),
+ * rejoining (Rejoin) or a corrected exit date (Correct, on someone who has left). The employee is the Emp cell (Name~Code).
+ * Files with the earlier columns (Emp Code, Name, Effective From, Exit Date) are still read.
+ * A row is read only when its Action is filled (blank = reference row). Cells that still hold the stored value are dropped, so a
+ * Change / Correct row carries just what was edited. Rows keep their sheet row number in messages.
  */
-export async function adaptCombinedEmp(rows: Record<string, unknown>[]): Promise<{ rows: Record<string, unknown>[]; rowNos: number[]; warnings: string[] }> {
+export async function adaptCombinedEmp(rows: Record<string, unknown>[]): Promise<{ rows: Record<string, unknown>[]; rowNos: number[]; warnings: string[]; singleDate: boolean }> {
   const warnings: string[] = [];
-  if (!rows.some((r) => "Action" in r)) return { rows: [], rowNos: [], warnings: ["The Emp sheet has no Action column, so nothing is applied from it (use the Emp column layout of the combined download)."] };
+  const singleDate = rows.some((r) => "Effective Date" in r);
+  if (!rows.some((r) => "Action" in r)) return { rows: [], rowNos: [], warnings: ["The Emp sheet has no Action column, so nothing is applied from it (use the column layout of the Emp download)."], singleDate };
   const ctx = await empCtx();
   const out: Record<string, unknown>[] = [];
   const rowNos: number[] = [];
@@ -215,10 +230,21 @@ export async function adaptCombinedEmp(rows: Record<string, unknown>[]): Promise
       o[h] = v;
     }
     if (kind === "create" && blank(o.Name) && emp) o.Name = emp.split("~")[0];
+    if (singleDate && kind) {
+      const date = r["Effective Date"];
+      if (!blank(date)) {
+        if (kind === "exit" || kind === "correct") o["Exit Date"] = date;
+        else o["Effective From"] = date;
+        if (kind === "create" && blank(o.DOJ)) o.DOJ = date;
+      }
+      // DOExit/Change typed by hand: the last day of the earlier stint of a rejoin, or an exit whose date was put there
+      const typed = r["DOExit/Change"];
+      if (!blank(typed) && blank(o["Exit Date"]) && (kind === "rejoin" || kind === "exit") && !sameValue(cur?.exitDate, typed)) o["Exit Date"] = typed;
+    }
     out.push(o);
     rowNos.push(i + 2);
   });
-  return { rows: out, rowNos, warnings };
+  return { rows: out, rowNos, warnings, singleDate };
 }
 
 const fill = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });

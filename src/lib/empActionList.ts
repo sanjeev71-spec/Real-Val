@@ -19,3 +19,10 @@ export function addEmpActionList(ws: ExcelJS.Worksheet, col: number, lastRow: nu
     prompt: "Blank = reference only. New / Change / Correct / Exit / Rejoin = applied on upload.",
   });
 }
+
+/** Sheet order of Emp history: employees as listed, each one's latest row first (the row an Action goes on). */
+export function latestFirst<T extends { emp: string; changeDateFrom: string }>(rows: T[]): T[] {
+  const order = new Map<string, number>();
+  for (const r of rows) if (!order.has(r.emp)) order.set(r.emp, order.size);
+  return [...rows].sort((a, b) => order.get(a.emp)! - order.get(b.emp)! || b.changeDateFrom.localeCompare(a.changeDateFrom));
+}

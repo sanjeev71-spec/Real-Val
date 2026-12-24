@@ -7,7 +7,7 @@ import { codeOf, isoToSerial, num } from "./calc/excel";
 import type { BookingRow } from "./calc/booking";
 import type { employeesWithCalc } from "./data";
 import { COMPANY, FF_LABEL, SEAT_CHARGED, ffOf } from "./company";
-import { addEmpActionList } from "./empActionList";
+import { latestFirst, addEmpActionList } from "./empActionList";
 
 type ExpRowAny = Record<string, unknown>;
 type EmpRows = Awaited<ReturnType<typeof employeesWithCalc>>;
@@ -314,22 +314,22 @@ export async function buildDirectorPack(inp: PackInput): Promise<Buffer> {
   // ---- 4. Employee data with seat cost once charged (every Emp period under this Director). Same layout as the Emp sheet of the Bkg + Exp + Emp file:
   // a row is applied on upload only when its Action is filled (New / Change / Correct / Exit / Rejoin, picked from a drop-down); blank Action = reference row.
   const ws4 = wb.addWorksheet("Employee Data");
-  const mh = ["Action", "Emp Code", "Name", "Effective From", "Exit Date", "Reportees Move To", "Emp", "ReportingHead", "Director", "Status", "Gender", "Branch", "Type", "RevShare", "ExpShare", "DOJ", "ChangeDateFrom", "ChangeDateTo", "Applicable", "ManMonths", ...(SEAT_CHARGED ? ["SeatCost"] : [])]; // SeatCost only once it is charged
+  const mh = ["Action", "Effective Date", "Reportees Move To", "Emp", "ReportingHead", "Director", "Status", "Gender", "Branch", "Type", "RevShare", "ExpShare", "DOJ", "ChangeDateFrom", "ChangeDateTo", "Applicable", "ManMonths", ...(SEAT_CHARGED ? ["SeatCost"] : [])]; // SeatCost only once it is charged
   const calcEmp = new Set(["Director", "ChangeDateFrom", "ChangeDateTo", "ManMonths", "SeatCost"]);
   hdrRow(ws4, mh, (c) => !calcEmp.has(c));
   const today = new Date().toISOString().slice(0, 10);
   const mine = inp.emps.filter((r) => sameCode(r.calc.director, dc));
   let seat = 0, mm = 0;
-  for (const r of mine) {
+  for (const r of latestFirst(mine)) {
     seat += r.calc.seatCost; mm += r.calc.manMonths;
-    const row = ws4.addRow([null, r.emp.split("~")[1] ?? "", null, null, null, null, r.emp, r.reportingHead, r.calc.director, r.status, r.gender, r.branch, r.type, r.revShare, r.expShare, asDate(r.doj ?? ""), asDate(r.changeDateFrom), asDate(r.changeDateTo ?? today), r.applicable, r.calc.manMonths, ...(SEAT_CHARGED ? [Math.round(r.calc.seatCost)] : [])]);
-    [4, 5, 16, 17, 18].forEach((c) => (row.getCell(c).numFmt = "dd-mm-yyyy"));
-    row.getCell(14).numFmt = "0.0%"; row.getCell(15).numFmt = "0.0%"; row.getCell(20).numFmt = "0.00"; row.getCell(21).numFmt = NUM;
+    const row = ws4.addRow([null, null, null, r.emp, r.reportingHead, r.calc.director, r.status, r.gender, r.branch, r.type, r.revShare, r.expShare, asDate(r.doj ?? ""), asDate(r.changeDateFrom), asDate(r.changeDateTo ?? today), r.applicable, r.calc.manMonths, ...(SEAT_CHARGED ? [Math.round(r.calc.seatCost)] : [])]);
+    [2, 13, 14, 15].forEach((c) => (row.getCell(c).numFmt = "dd-mm-yyyy"));
+    row.getCell(11).numFmt = "0.0%"; row.getCell(12).numFmt = "0.0%"; row.getCell(17).numFmt = "0.00"; row.getCell(18).numFmt = NUM;
   }
-  const t4 = ws4.addRow(mh.map((_, i) => (i === 0 ? "Total (Employee Data)" : i === 19 ? Math.round(mm * 100) / 100 : i === 20 ? Math.round(seat) : "")));
-  t4.font = { bold: true }; t4.eachCell((c) => (c.border = { top: { style: "thin" } })); t4.getCell(20).numFmt = "0.00"; t4.getCell(21).numFmt = NUM;
-  mh.forEach((_, i) => (ws4.getColumn(i + 1).width = i === 6 || i === 7 || i === 8 || i === 2 || i === 5 ? 26 : 13));
-  ws4.views = [{ state: "frozen", xSplit: 1, ySplit: 1 }];
+  const t4 = ws4.addRow(mh.map((_, i) => (i === 0 ? "Total (Employee Data)" : i === 16 ? Math.round(mm * 100) / 100 : i === 17 ? Math.round(seat) : "")));
+  t4.font = { bold: true }; t4.eachCell((c) => (c.border = { top: { style: "thin" } })); t4.getCell(17).numFmt = "0.00"; t4.getCell(18).numFmt = NUM;
+  mh.forEach((_, i) => (ws4.getColumn(i + 1).width = i >= 2 && i <= 5 ? 26 : i === 1 ? 15 : 13));
+  ws4.views = [{ state: "frozen", xSplit: 4, ySplit: 1 }];
   addEmpActionList(ws4, 1, mine.length + 1); // Action drop-down on the employee rows (not the Total row)
   ws4.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: mh.length } };
 

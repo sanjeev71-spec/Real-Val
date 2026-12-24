@@ -404,7 +404,7 @@ export async function allUploadCheckAction(form: FormData): Promise<AllCheckResu
     else if (!fl.Emp) sheets.push({ ...empty("Emp"), present: true, summary: `${file.emp.length} row(s) - left out` });
     else {
       const a = await adaptCombinedEmp(file.emp);
-      const r = await checkEmpUpload(a.rows, a.rowNos);
+      const r = await checkEmpUpload(a.rows, a.rowNos, a.singleDate);
       sheets.push({ sheet: "Emp", present: true, included: true, todo: r.items.length, summary: `${r.items.length} change(s) from ${r.rows.length} row(s) with an Action`, ...errList(r.rows), warnings: [...a.warnings, ...r.warnings],
         details: detailRows(r.rows, (x) => ({ row: x.row, kind: x.action || "?", ref: x.emp, info: [], changes: x.changes, errors: errText(x.errors) })) });
     }
@@ -456,7 +456,7 @@ export async function allUploadCommitAction(form: FormData): Promise<AllCommitRe
     // Emp first, so that the Bkg and Exp checks below see the new employees
     if (fl.Emp && file.emp) {
       const a = await adaptCombinedEmp(file.emp);
-      const res = await checkEmpUpload(a.rows, a.rowNos);
+      const res = await checkEmpUpload(a.rows, a.rowNos, a.singleDate);
       if (res.rows.some((r) => Object.keys(r.errors).length)) return fail("Emp", "some rows have errors - check again");
       if (res.items.length) {
         const r = await ch.requestEmpUpload(user, file.name, res.items);
