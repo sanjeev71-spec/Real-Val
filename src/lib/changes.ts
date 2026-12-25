@@ -792,12 +792,20 @@ export const MERGE_MAX = 10;
 type ExpRowDb = typeof s.expEntries.$inferSelect;
 const baseOf = (r: ExpRowDb) => r.docBase ?? r.docNo ?? String(r.id);
 
-/** The entry numbered first (lowest id) gives its document number to the merged document. */
-export async function previewMerge(db: DB | Tx, ids: number[]) {
+/**
+ * The merged document takes the number of `into` (the document of one of the selected entries, chosen by the user);
+ * without it, of the entry entered first (lowest id).
+ */
+export async function previewMerge(db: DB | Tx, ids: number[], into?: string) {
   const uniq = [...new Set(ids)];
   if (uniq.length < MERGE_MIN || uniq.length > MERGE_MAX) return { ok: false as const, message: `Select ${MERGE_MIN} to ${MERGE_MAX} entries` };
   const sel = (await db.select().from(s.expEntries).where(inArray(s.expEntries.id, uniq))).sort((a, b) => a.id - b.id);
   if (sel.length !== uniq.length) return { ok: false as const, message: "Some selected entries no longer exist - reload the list" };
+  const bases = [...new Set(sel.map(baseOf))];
+  if (into) {
+    if (!bases.includes(into)) return { ok: false as const, message: `None of the selected entries belongs to ${into}` };
+    sel.sort((a, b) => Number(baseOf(b) === into) - Number(baseOf(a) === into) || a.id - b.id);
+  }
   const base = baseOf(sel[0]);
   const cur = await docLines(db, base);
   const already = new Set(cur.map((c) => c.id));
@@ -811,20 +819,20 @@ export async function previewMerge(db: DB | Tx, ids: number[]) {
   const taken = await db.select({ id: s.expEntries.id, docNo: s.expEntries.docNo }).from(s.expEntries).where(inArray(s.expEntries.docNo, plan.map((x) => x.will).filter(Boolean)));
   const clash = taken.find((t) => !uniq.includes(t.id));
   if (clash) return { ok: false as const, message: `The number ${clash.docNo} is already used by another entry; open that document first` };
-  return { ok: true as const, base, plan, fromBases };
+  return { ok: true as const, base, bases, plan, fromBases };
 }
 
-export async function requestMerge(user: User, ids: number[]): Promise<ChangeResult> {
+export async function requestMerge(user: User, ids: number[], into?: string): Promise<ChangeResult> {
   if (user.role !== "admin" && user.role !== "master") return { ok: false, errors: {}, message: "Only Admin or Master can change Exp." };
   const db = await getDb();
-  const p = await previewMerge(db, ids);
+  const p = await previewMerge(db, ids, into);
   if (!p.ok) return { ok: false, errors: {}, message: p.message };
   const lines = p.plan.map((x) => ({ ...Object.fromEntries(EXP_FIELDS.map((k) => [k, x.row[k] ?? null])), id: x.id, docNo: x.was }));
   return submit(user, "exp", "merge_docs", null, { docBase: p.base, ids: p.plan.map((x) => x.id), mergedBases: p.fromBases, lines } as never, { docBase: p.base, lines: p.plan.map((x) => ({ id: x.id, docNo: x.was })) });
 }
 
-async function applyMerge(tx: Tx, d: { ids?: number[] }): Promise<string> {
-  const p = await previewMerge(tx, d.ids ?? []);
+async function applyMerge(tx: Tx, d: { ids?: number[]; docBase?: string }): Promise<string> {
+  const p = await previewMerge(tx, d.ids ?? [], d.docBase);
   if (!p.ok) throw new Error(p.message);
   const first = p.plan[0];
   if (first.will !== first.was) await tx.update(s.expEntries).set({ docBase: p.base, lineNo: 1, docNo: first.will, updatedAt: new Date() }).where(eq(s.expEntries.id, first.id));
