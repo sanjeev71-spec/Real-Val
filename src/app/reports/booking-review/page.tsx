@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { computedBookings, employeesWithCalc, expWithCalc } from "@/lib/data";
 import { bkgHistory } from "@/lib/bkgHistory";
 import { eventGroups, syncBookingEventsQuietly } from "@/lib/bookingEvents";
-import { REVIEW_FIELDS, reviewBookings, reviewExp, reviewPeople } from "@/lib/bookingReview";
+import { REVIEW_FIELDS, reviewBookings, reviewExp, reviewPeople, reviewQuery } from "@/lib/bookingReview";
 import { BkgTable } from "@/components/BkgTable";
 import { BookingView } from "@/components/BookingView";
 import { EventTable } from "@/components/EventTable";
@@ -27,12 +27,15 @@ function Part({ name, open, children }: { name: string; open?: boolean; children
   );
 }
 
-export default async function BookingReview({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function BookingReview({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser(["master", "admin"]);
-  const q = await searchParams;
-  const searched = REVIEW_FIELDS.some(([k]) => (q[k] ?? "").trim());
+  // several FormStatus boxes can be ticked: they arrive as a list
+  const { q, searched } = reviewQuery(await searchParams);
+  const ticked = new Set((q.status ?? "").toLowerCase().split("|").filter(Boolean));
   const all = await computedBookings();
-  const found = reviewBookings(all, (k) => q[k]);
+  const found = searched ? reviewBookings(all, (k) => q[k]) : [];
+  // nothing found: say if the ticked FormStatus is what hides it
+  const hidden = searched && !found.length && ticked.size ? reviewBookings(all, (k) => (k === "status" ? "" : q[k])).length : 0;
   const full = found.length > 0 && found.length <= FULL_LIMIT;
   const exp = full ? reviewExp(await expWithCalc(), found) : [];
   // Emp history follows the Emp page: not for Admin
@@ -41,7 +44,9 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
   const trail = full
     ? await Promise.all(found.map(async (r) => ({ history: await bkgHistory(String(r.BkgID)), events: await eventGroups({ bkgId: String(r.BkgID) }) })))
     : [];
-  const suggest = (k: string) => [...new Set(all.map((r) => String(r[k] ?? "").trim()).filter(Boolean))].sort();
+  // Director is "Name~Code": suggest and match the name
+  const suggest = (k: string) => [...new Set(all.map((r) => String(r[k] ?? "").split(k === "Director" ? "~" : "\u0000")[0].trim()).filter(Boolean))].sort();
+  const statuses = [...new Map(suggest("FormStatus").map((s) => [s.toLowerCase(), s])).values()];
 
   return (
     <div className="space-y-4">
@@ -50,21 +55,31 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
         <p className="text-sm text-[var(--muted)]">Fill any one box or a combination, then open a booking with its arrow to see its details, Exp entries, employees and history.</p>
       </div>
 
-      <form method="get" className="card flex flex-wrap items-end gap-3 py-3">
+      {/* the key makes the boxes follow the address after Clear or Back */}
+      <form key={new URLSearchParams(q).toString()} method="get" className="card flex flex-wrap items-end gap-3 py-3">
         {REVIEW_FIELDS.map(([k, label]) => (
           <div key={k} className="min-w-[10rem] flex-1">
             <label className="label" htmlFor={`r-${k}`}>{label}</label>
-            <input id={`r-${k}`} name={k} className="input" placeholder="contains…" defaultValue={q[k] ?? ""} list={k === "Client" || k === "Project" || k === "Builder" ? `dl-${k}` : undefined} />
+            <input id={`r-${k}`} name={k} className="input" placeholder="contains…" defaultValue={q[k] ?? ""} list={k === "BkgID" || k === "UnitNo" ? undefined : `dl-${k}`} />
           </div>
         ))}
-        {(["Client", "Project", "Builder"] as const).map((k) => (
+        {["Client", "Project", "Builder", "Director"].map((k) => (
           <datalist key={k} id={`dl-${k}`}>{suggest(k).map((v) => <option key={v} value={v} />)}</datalist>
         ))}
+        <fieldset className="flex w-full flex-wrap items-center gap-x-5 gap-y-1">
+          <legend className="label">FormStatus (tick one or more)</legend>
+          {statuses.map((s) => (
+            <label key={s} className="flex items-center gap-1.5 text-sm">
+              <input type="checkbox" name="status" value={s} defaultChecked={ticked.has(s.toLowerCase())} /> {s}
+            </label>
+          ))}
+        </fieldset>
+        <input type="hidden" name="st" value="1" />
         <button className="btn btn-primary">Show</button>
         {searched && <Link className="btn" href="/reports/booking-review">Clear</Link>}
       </form>
 
-      {searched && found.length === 0 && <div className="card text-sm">No booking matches.</div>}
+      {searched && found.length === 0 && <div className="card text-sm">No booking matches.{hidden > 0 && ` ${hidden.toLocaleString("en-IN")} with another FormStatus: tick it (or untick all) to see.`}</div>}
 
       {found.length > FULL_LIMIT && (
         <>
