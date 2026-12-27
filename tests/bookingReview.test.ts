@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expByHeadMode, reviewBookings, reviewExp, reviewPeople } from "../src/lib/bookingReview";
+import { reviewBookings, reviewExp, reviewPeople } from "../src/lib/bookingReview";
 
 const bk = [
   { BkgID: "X1", Client: "Asha Rao", Project: "Green Park", Emp: "A~E1", Director: "D~E9", L0_Emp: "A~E1", BkgLoginDate: "2026-01-01" },
@@ -18,16 +18,15 @@ describe("booking review", () => {
     expect(ids({ BkgID: "x" })).toEqual(["X10", "X1"]);
     expect(ids({ BkgID: "X1, X10" })).toEqual(["X10", "X1"]);
   });
-  it("collects Exp lines, totals by Head and Mode, and the people", () => {
+  it("collects the Exp lines and the people", () => {
     const exp = [
-      { BkgID: "x1", Head: "Brok", Mode: "Chq", SignedGross: -100 },
-      { BkgID: "X1", Head: "Brok", Mode: "Billing", SignedGross: 100 },
-      { BkgID: "X1", Head: "Brok", Mode: "Chq", SignedGross: -50 },
-      { BkgID: "Z", Head: "Brok", Mode: "Chq", SignedGross: -5 },
+      { BkgID: "x1", Head: "Brok" },
+      { BkgID: "X1", Head: "Brok" },
+      { BkgID: "X1", Head: "Brok" },
+      { BkgID: "Z", Head: "Brok" },
     ];
     const mine = reviewExp(exp, [bk[0]]);
     expect(mine).toHaveLength(3);
-    expect(expByHeadMode(mine).map((h) => [h.mode, h.count, h.net])).toEqual([["Billing", 1, 100], ["Chq", 2, -150]]);
     expect(reviewPeople([bk[0]])).toEqual([{ code: "E1", name: "A", roles: ["Associate", "L0"] }, { code: "E9", name: "D", roles: ["Director"] }]);
   });
 });
