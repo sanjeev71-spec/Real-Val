@@ -8,6 +8,7 @@ import { BkgTable } from "@/components/BkgTable";
 import { BookingView } from "@/components/BookingView";
 import { EventTable } from "@/components/EventTable";
 import { ExpTable } from "@/components/ExpTable";
+import { PopupArea } from "@/components/PopupArea";
 import { fmtDate, fmtNum } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -73,7 +74,9 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
       )}
 
       {full && (
+        <PopupArea>
         <section className="space-y-2">
+          <p className="text-xs text-[var(--muted)]">Links below open in a pop-up window. Save there and close it: this page then shows the change.</p>
           {found.map((r, i) => {
             const { history, events } = trail[i];
             const lines = reviewExp(exp, [r]);
@@ -83,7 +86,10 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
                   {title(r)} <span className="font-normal text-[var(--muted)]">· {String(r.FormStatus ?? "")} · {lines.length} Exp line{lines.length === 1 ? "" : "s"}</span>
                 </summary>
                 <div className="mt-3 space-y-2">
-                  <div><Link className="link text-sm" href={`/bookings/${encodeURIComponent(String(r.BkgID))}`}>Open booking page (edit, attached files)</Link></div>
+                  <div className="flex flex-wrap gap-4 text-sm">
+                    <Link className="btn btn-primary" href={`/bookings/${encodeURIComponent(String(r.BkgID))}/edit`}>Edit this booking</Link>
+                    <Link className="link self-center" href={`/bookings/${encodeURIComponent(String(r.BkgID))}`}>Open booking page (attached files)</Link>
+                  </div>
                   <Part name="Booking details">
                     <BookingView row={r} />
                   </Part>
@@ -149,6 +155,7 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
             );
           })}
         </section>
+        </PopupArea>
       )}
     </div>
   );
