@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { fmtDate, fmtNum } from "@/lib/format";
+import { expFileCounts } from "@/lib/expExtras";
+import { Clip } from "@/components/Clip";
 
 // The Exp table as shown on the Exp page AND on Data exceptions: change the columns here and both follow.
 // `selectable` adds the tick boxes used for merging entries (Exp page only).
@@ -7,8 +9,9 @@ type Row = Record<string, unknown> & { id?: number };
 const text = (v: unknown) => String(v ?? "");
 const nameOnly = (v: unknown) => text(v).split("~")[0];
 
-export function ExpTable({ rows, selectable = false, empty = "No entries match." }: { rows: Row[]; selectable?: boolean; empty?: string }) {
+export async function ExpTable({ rows, selectable = false, empty = "No entries match." }: { rows: Row[]; selectable?: boolean; empty?: string }) {
   const cols = 12 + (selectable ? 1 : 0);
+  const files = await expFileCounts(rows.map((r) => Number(r.id)).filter(Boolean));
   return (
     <div className="tablewrap">
       <table className="table">
@@ -22,7 +25,7 @@ export function ExpTable({ rows, selectable = false, empty = "No entries match."
           {rows.map((r) => (
             <tr key={r.id}>
               {selectable && <td><input type="checkbox" data-merge={r.id} aria-label={`Select ${text(r.DocNo || r.id)}`} /></td>}
-              <td><Link className="link" href={`/exp/${r.id}`}>{text(r.DocNo || r.id)}</Link></td>
+              <td className="whitespace-nowrap"><Clip n={files.get(Number(r.id))} /><Link className="link" href={`/exp/${r.id}`}>{text(r.DocNo || r.id)}</Link></td>
               <td>{fmtDate(r.PayDate)}</td>
               <td>{text(r.Head)}</td>
               <td>{text(r.Mode)}</td>

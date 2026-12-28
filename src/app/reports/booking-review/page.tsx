@@ -9,6 +9,8 @@ import { BookingView } from "@/components/BookingView";
 import { EventTable } from "@/components/EventTable";
 import { ExpTable } from "@/components/ExpTable";
 import { PopupArea } from "@/components/PopupArea";
+import { bkgFileCounts } from "@/lib/expExtras";
+import { Clip } from "@/components/Clip";
 import { fmtDate, fmtNum } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +43,7 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
   // Emp history follows the Emp page: not for Admin
   const periods = full && user.role === "master" ? await employeesWithCalc() : [];
   if (full) await syncBookingEventsQuietly();
+  const files = full ? await bkgFileCounts() : new Map<string, number>();
   const trail = full
     ? await Promise.all(found.map(async (r) => ({ history: await bkgHistory(String(r.BkgID)), events: await eventGroups({ bkgId: String(r.BkgID) }) })))
     : [];
@@ -98,7 +101,7 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
             return (
               <details key={String(r.BkgID)} className="card" open={found.length === 1}>
                 <summary className="cursor-pointer text-sm font-semibold">
-                  {title(r)} <span className="font-normal text-[var(--muted)]">· {String(r.FormStatus ?? "")} · {lines.length} Exp line{lines.length === 1 ? "" : "s"}</span>
+                  <Clip n={files.get(String(r.BkgID).toUpperCase())} />{title(r)} <span className="font-normal text-[var(--muted)]">· {String(r.FormStatus ?? "")} · {lines.length} Exp line{lines.length === 1 ? "" : "s"}</span>
                 </summary>
                 <div className="mt-3 space-y-2">
                   <div className="flex flex-wrap gap-4 text-sm">

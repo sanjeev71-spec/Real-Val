@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb, schema as s } from "@/lib/db";
+import { BKG_PREFIX } from "@/lib/attachmentKey";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown) => (("rows" in (r as object) ? (r as { rows: Row[] }).rows : r) as Row[]);
@@ -121,4 +122,23 @@ export async function attachmentsOf(base: string) {
     id: s.expAttachments.id, filename: s.expAttachments.filename, mime: s.expAttachments.mime, size: s.expAttachments.size,
     uploadedBy: s.expAttachments.uploadedBy, createdAt: s.expAttachments.createdAt,
   }).from(s.expAttachments).where(eq(s.expAttachments.docBase, base)).orderBy(asc(s.expAttachments.id));
+}
+
+/** Number of files on the voucher of each of these Exp lines (lines without files are left out). */
+export async function expFileCounts(ids: number[]): Promise<Map<number, number>> {
+  if (!ids.length) return new Map();
+  const db = await getDb();
+  const r = rowsOf(await db.execute(sql`
+    select e.id, count(*) as n
+    from exp_entries e join exp_attachments a on a.doc_base = coalesce(e.doc_base, e.doc_no, e.id::text)
+    where e.id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})
+    group by e.id`));
+  return new Map(r.map((x) => [Number(x.id), Number(x.n)]));
+}
+
+/** Number of files on each booking that has any, keyed by the BkgID in upper case. */
+export async function bkgFileCounts(): Promise<Map<string, number>> {
+  const db = await getDb();
+  const r = rowsOf(await db.execute(sql`select doc_base, count(*) as n from exp_attachments where doc_base like ${BKG_PREFIX + "%"} group by doc_base`));
+  return new Map(r.map((x) => [String(x.doc_base).slice(BKG_PREFIX.length).toUpperCase(), Number(x.n)]));
 }

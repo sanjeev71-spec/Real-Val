@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { fmtDate, fmtNum } from "@/lib/format";
+import { currentUser } from "@/lib/auth";
+import { bkgFileCounts } from "@/lib/expExtras";
+import { Clip } from "@/components/Clip";
 
 // The Bkg table as shown on the Bkg page AND on Data exceptions: change the columns here and both follow.
 type Row = Record<string, unknown>;
@@ -11,7 +14,10 @@ const text = (v: unknown) => String(v ?? "");
 const nameOnly = (v: unknown) => text(v).split("~")[0];
 const COLS = 14;
 
-export function BkgTable({ rows, empty = "No bookings match." }: { rows: Row[]; empty?: string }) {
+export async function BkgTable({ rows, empty = "No bookings match." }: { rows: Row[]; empty?: string }) {
+  // files can be seen by Admin and Master only
+  const role = (await currentUser())?.role;
+  const files = role === "master" || role === "admin" ? await bkgFileCounts() : new Map<string, number>();
   return (
     <div className="tablewrap">
       <table className="table">
@@ -27,7 +33,7 @@ export function BkgTable({ rows, empty = "No bookings match." }: { rows: Row[]; 
             const st = text(r.FormStatus).trim();
             return (
               <tr key={id}>
-                <td><Link className="link" href={`/bookings/${encodeURIComponent(id)}`}>{id}</Link></td>
+                <td className="whitespace-nowrap"><Clip n={files.get(id.toUpperCase())} /><Link className="link" href={`/bookings/${encodeURIComponent(id)}`}>{id}</Link></td>
                 <td>{fmtDate(r.BkgLoginDate)}</td>
                 <td><span className={`pill ${PILL[st.toLowerCase()] ?? "bg-slate-100 text-slate-700"}`}>{st || "—"}</span></td>
                 <td><span className="cell-trunc" title={nameOnly(r.Director)}>{nameOnly(r.Director)}</span></td>
