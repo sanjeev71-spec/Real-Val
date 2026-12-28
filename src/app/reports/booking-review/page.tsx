@@ -84,7 +84,7 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
       {found.length > FULL_LIMIT && (
         <>
           <div className="card border-amber-300 bg-amber-50 text-sm">{found.length.toLocaleString("en-IN")} bookings match. Fill one more box (or type BkgIDs) to bring it to {FULL_LIMIT} or fewer and see their details.</div>
-          <BkgTable rows={found.slice(0, 200)} />
+          <PopupArea><BkgTable rows={found.slice(0, 200)} /></PopupArea>
         </>
       )}
 

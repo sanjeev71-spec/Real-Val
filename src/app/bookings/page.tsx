@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PopupArea } from "@/components/PopupArea";
 import { requireUser } from "@/lib/auth";
 import { computedBookings } from "@/lib/data";
 import { Pager } from "@/components/Pager";
@@ -64,7 +65,7 @@ export default async function Bookings({ searchParams }: { searchParams: Promise
         </div>
       )}
 
-      <BkgTable rows={rows} />
+      <PopupArea><BkgTable rows={rows} /></PopupArea>
       <Pager base="/bookings" params={params} page={page} pages={pages} total={shown.length} size={size} />
     </div>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PopupArea } from "@/components/PopupArea";
 import { requireUser } from "@/lib/auth";
 import { EMP_FILTER_KEYS, LOS, STATUSES, filterEmployees, isActive, losText, type EmpFilter, type EmpRowCalc } from "@/lib/empFilter";
 import { fmtDate } from "@/lib/format";
@@ -57,6 +58,7 @@ export default async function EmpList({ searchParams }: { searchParams: Promise<
         <button className="btn btn-primary">Search</button>
         {filtered && <Link className="btn" href="/emp">Clear</Link>}
       </form>
+      <PopupArea>
       <div className="card overflow-x-auto">
         <table className="table">
           <thead><tr><th>Employee</th><th>Status</th><th>Reporting head</th><th>Director</th><th>Branch</th><th>Type</th><th>Gender</th><th>Designation</th><th>RevShare</th><th>ExpShare</th><th>DOJ</th><th>Service</th><th>Since</th><th>Left on</th></tr></thead>
@@ -85,6 +87,7 @@ export default async function EmpList({ searchParams }: { searchParams: Promise<
           </tbody>
         </table>
       </div>
+      </PopupArea>
     </div>
   );
 }

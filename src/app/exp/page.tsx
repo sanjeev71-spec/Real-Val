@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PopupArea } from "@/components/PopupArea";
 import { requireUser } from "@/lib/auth";
 import { activeModes, expHeadList, expWithCalc } from "@/lib/data";
 import { EXP_FILTER_KEYS, EXP_TEXT_FILTERS, filterExp } from "@/lib/expFilter";
@@ -79,7 +80,7 @@ export default async function ExpList({ searchParams }: { searchParams: Promise<
         </div>
       </form>
 
-      <ExpTable rows={rows} selectable />
+      <PopupArea><ExpTable rows={rows} selectable /></PopupArea>
       <MergeBar />
       <Pager base="/exp" params={params} page={page} pages={pages} total={matched.length} size={size} />
     </div>

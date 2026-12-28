@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PopupArea } from "@/components/PopupArea";
 import { requireUser } from "@/lib/auth";
 import { getDb, schema as s } from "@/lib/db";
 import { loadCore } from "@/lib/data";
@@ -47,7 +48,7 @@ export default async function Exceptions() {
             <a className="btn ml-auto" href={`/api/export/exceptions?key=${g.key}`}>Download Excel ({g.kind === "bkg" ? "Bkg" : "Exp"} format)</a>
           </div>
           <p className="text-xs text-[var(--muted)]">{g.why}{g.count > SHOW ? ` Showing the first ${SHOW}; the download has all ${fmtNum(g.count)}.` : ""}</p>
-          {g.kind === "bkg" ? <BkgTable rows={g.rows.slice(0, SHOW)} /> : <ExpTable rows={g.rows.slice(0, SHOW) as never} />}
+          <PopupArea>{g.kind === "bkg" ? <BkgTable rows={g.rows.slice(0, SHOW)} /> : <ExpTable rows={g.rows.slice(0, SHOW) as never} />}</PopupArea>
         </section>
       ))}
     </div>
