@@ -26,6 +26,23 @@ export function normalize(raw: Record<string, unknown>): FormData {
   return out;
 }
 
+/**
+ * Excel reads a payment plan like "10-90" as October 1990, so a file can bring a date (1990-10-01), its serial number (33147)
+ * or "Oct-90". Such a value from an uploaded file is turned back into the plan; anything else is returned as it is.
+ */
+export function planFromFile(v: unknown): unknown {
+  const s = v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? "").trim();
+  let m = /^(\d{4})-(\d{2})-01(T00:00.*)?$/.exec(s);
+  if (m) return `${+m[2]}-${m[1].slice(2)}`;
+  m = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)-(\d{2}|\d{4})$/i.exec(s);
+  if (m) return `${["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(m[1].toLowerCase()) + 1}-${m[2].slice(-2)}`;
+  if (/^\d{5}$/.test(s)) {
+    const d = parseDate(Number(s))!;
+    return d.endsWith("-01") ? planFromFile(d) : v;
+  }
+  return v;
+}
+
 /** Accepts yyyy-mm-dd, dd-mm-yyyy, dd/mm/yyyy, dd-Mon-yyyy or an Excel serial number. */
 export function parseDate(v: unknown): string | null {
   if (typeof v === "number") {

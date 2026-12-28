@@ -5,7 +5,7 @@ import Papa from "papaparse";
 import { eq, sql } from "drizzle-orm";
 import { getDb, schema as s } from "./db";
 import { isoToSerial, str } from "./calc/excel";
-import { parseDate } from "./validate";
+import { parseDate, planFromFile } from "./validate";
 import { getSetting, setSetting } from "./data";
 import { MASTER_DEFS, masterKeyOfHeader, type MasterKind } from "./masterDefs";
 
@@ -119,7 +119,7 @@ export async function checkMasterUpload(kind: MasterKind, raw: Record<string, un
       const c = def.cols.find((x) => x.key === k)!;
       const cell = r[h];
       if (typeof cell === "string" && cell.trim().toLowerCase() === "[clear]") { clears.add(k); typed[k] = null; continue; }
-      const p = parseCell(c.type, cell);
+      const p = parseCell(c.type, c.key === "paymentPlan" ? planFromFile(cell) : cell);
       if (p.err) out.errors[c.label] = p.err;
       typed[k] = p.v;
     }
@@ -180,7 +180,7 @@ export async function saveMasterRow(kind: MasterKind, id: string | null, input: 
   const errors: Record<string, string> = {};
   const v: Record<string, MVal> = {};
   for (const c of def.cols) {
-    const p = parseCell(c.type, input[c.key]);
+    const p = parseCell(c.type, c.key === "paymentPlan" ? planFromFile(input[c.key]) : input[c.key]);
     if (p.err) errors[c.key] = p.err;
     if (c.req && p.v === null && !p.err) errors[c.key] = `${c.label} is required`;
     v[c.key] = p.v;

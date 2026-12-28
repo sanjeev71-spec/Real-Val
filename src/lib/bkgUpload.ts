@@ -6,7 +6,7 @@ import { getDb, schema as s, type DB } from "./db";
 import { loadMasters } from "./data";
 import { applyLookups, employeeNames, type FormData } from "./masters";
 import { convertBackOffice, isBackOffice } from "./bkgBackOffice";
-import { NOT_IN_INVENTORY, linkCancel, normalize, validateBooking, type Errors } from "./validate";
+import { NOT_IN_INVENTORY, linkCancel, normalize, planFromFile, validateBooking, type Errors } from "./validate";
 import { BKG_COLUMNS, BKG_INPUT_KEYS, FORM_STATUSES, NEW_BOOKING_DEFAULTS, NUMBER_KEYS, PROPERTY_TYPES, OPEN_STATUSES, SOURCES_OF_LEAD } from "./fields";
 import { insertBookings } from "./workflow";
 import { str } from "./calc/excel";
@@ -90,7 +90,7 @@ export async function checkBkgUpload(rawIn: Row[], opts: BkgUploadOpts): Promise
     const cleaned: Row = {};
     for (const h of headers) {
       const v = r[h];
-      if (typeof v === "string" && v.trim().toLowerCase() === "[clear]") { clears.add(h); cleaned[h] = null; } else cleaned[h] = v;
+      if (typeof v === "string" && v.trim().toLowerCase() === "[clear]") { clears.add(h); cleaned[h] = null; } else cleaned[h] = h === "PaymentPlan" ? planFromFile(v) : v;
     }
     const out: BkgUploadRow = { row: rowNo.get(r) ?? i + 2, kind: "new", bkgId: id, data: {}, changes: [], errors: {} };
     rows.push(out);
