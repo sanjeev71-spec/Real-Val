@@ -10,6 +10,7 @@ import { parsePasteMonth } from "./pasteLines";
 import type { User } from "./auth";
 import { COMPANY } from "./company";
 import { resyncEmployees } from "./empSync";
+import { planRestore, type MergeLog } from "./restoreDocNo";
 import { homeOf, lineDocNo, ofDocument, splitDocNo, validDocBase } from "./docNo";
 import { applyBkgUpload, type BkgUploadData } from "./bkgUpload";
 
@@ -27,7 +28,7 @@ const txt = (v: unknown) => (v === null || v === undefined || String(v).trim() =
 
 export const ENTITY_LABEL: Record<string, string> = { exp: "Exp", emp: "Emp", bkg: "Bkg" };
 export const ACTION_LABEL: Record<string, string> = {
-  create: "New entry", update: "Edit", delete: "Delete", create_doc: "New document", update_doc: "Edit document", delete_doc: "Delete document", bulk_upload: "Upload (add / update)", merge_docs: "Merge entries into one document", split_line: "Split a line into its own document", change: "Effective change", correct: "Correct details", exit: "Exit", rejoin: "Rejoin",
+  create: "New entry", update: "Edit", delete: "Delete", create_doc: "New document", update_doc: "Edit document", delete_doc: "Delete document", bulk_upload: "Upload (add / update)", merge_docs: "Merge entries into one document", split_line: "Split a line into its own document", restore_docno: "Restore old Doc Nos", change: "Effective change", correct: "Correct details", exit: "Exit", rejoin: "Rejoin",
 };
 
 // =================================================================== Exp
@@ -169,9 +170,7 @@ export async function normalizeExp(raw: Record<string, unknown>, selfId?: number
 async function nextDocNo(tx: Tx, mode: string | null): Promise<string> {
   await tx.execute(sql`select pg_advisory_xact_lock(424243)`);
   const prefix = str(mode).toLowerCase() === "chq" ? "Chq-" : "RP";
-  const r = await tx.execute(sql`select max((substring(doc_no from ${prefix.length + 1}::int))::int) as n from exp_entries where doc_no ~ ${"^" + prefix + "[0-9]+$"}`);
-  const rows = ("rows" in r ? r.rows : r) as { n: number | null }[];
-  return `${prefix}${String((rows[0]?.n ?? 0) + 1).padStart(5, "0")}`;
+  return `${prefix}${String((await lastNumber(tx, prefix)) + 1).padStart(5, "0")}`;
 }
 
 async function applyExp(tx: Tx, action: string, targetId: number | null, d: ExpData, userId: number, before: Record<string, unknown> | null = null): Promise<string> {
@@ -179,6 +178,7 @@ async function applyExp(tx: Tx, action: string, targetId: number | null, d: ExpD
   if (action === "merge_docs") return applyMerge(tx, d as never);
   if (action === "split_line") return applySplit(tx, d as never);
   if (action === "rename_docno") return applyRename(tx, d as never);
+  if (action === "restore_docno") return applyRestore(tx, d as never);
   if (action.endsWith("_doc")) return applyExpDoc(tx, action, d as unknown as ExpDocData, userId);
   if (action === "create") {
     const docNo = await nextDocNo(tx, d.mode as string | null);
@@ -869,6 +869,48 @@ async function applySplit(tx: Tx, d: { lineId?: number }): Promise<string> {
   const base = await nextDocBase(tx, line.mode);
   await tx.update(s.expEntries).set({ docBase: base, lineNo: null, docNo: base, updatedAt: new Date() }).where(eq(s.expEntries.id, line.id));
   return base;
+}
+
+// =================================================================== put back the DocNos that earlier merges changed (Master only)
+
+export async function previewRestore(db: DB | Tx) {
+  const logged = await db.select({ id: s.changeRequests.id, data: s.changeRequests.data }).from(s.changeRequests)
+    .where(and(eq(s.changeRequests.entity, "exp"), eq(s.changeRequests.action, "merge_docs"), eq(s.changeRequests.status, "approved")));
+  if (!logged.length) return [];
+  const merges: MergeLog[] = logged.map((c) => ({ id: c.id, lines: (c.data.lines ?? []) as MergeLog["lines"] }));
+  const all = await db.select({ id: s.expEntries.id, docNo: s.expEntries.docNo, docBase: s.expEntries.docBase, lineNo: s.expEntries.lineNo, payDate: s.expEntries.payDate, gross: s.expEntries.gross, narration: s.expEntries.narration }).from(s.expEntries);
+  const byId = new Map(all.map((e) => [e.id, e]));
+  return planRestore(merges, all).map((r) => ({ ...r, payDate: byId.get(r.id)!.payDate, gross: byId.get(r.id)!.gross, narration: byId.get(r.id)!.narration ?? "" }));
+}
+
+export async function requestRestore(user: User, ids: number[]): Promise<ChangeResult> {
+  if (user.role !== "master") return { ok: false, errors: {}, message: "Only the Master can change a document number." };
+  const db = await getDb();
+  const rows = (await previewRestore(db)).filter((r) => ids.includes(r.id) && !r.problem);
+  if (!rows.length) return { ok: false, errors: {}, message: "Nothing to restore - reload the page" };
+  const cur = await db.select().from(s.expEntries).where(inArray(s.expEntries.id, rows.map((r) => r.id)));
+  const byId = new Map(cur.map((e) => [e.id, e]));
+  const lines = rows.map((r) => ({ ...Object.fromEntries(EXP_FIELDS.map((k) => [k, byId.get(r.id)![k] ?? null])), id: r.id, docNo: r.old }));
+  try {
+    return await submit(user, "exp", "restore_docno", null, { docBase: "old Doc Nos", ids: rows.map((r) => r.id), lines } as never, { lines: rows.map((r) => ({ id: r.id, docNo: r.now })) });
+  } catch (e) {
+    return { ok: false, errors: {}, message: (e as Error).message };
+  }
+}
+
+async function applyRestore(tx: Tx, d: { ids?: number[] }): Promise<string> {
+  const rows = (await previewRestore(tx)).filter((r) => (d.ids ?? []).includes(r.id) && !r.problem);
+  if (rows.length !== (d.ids ?? []).length) throw new Error("Some entries changed meanwhile - reload the page");
+  const was = await tx.select().from(s.expEntries).where(inArray(s.expEntries.id, rows.map((r) => r.id)));
+  // two steps so that a number one entry gives up can be taken by another
+  for (const r of rows) await tx.update(s.expEntries).set({ docNo: `~rs${r.id}` }).where(eq(s.expEntries.id, r.id));
+  for (const r of rows) await tx.update(s.expEntries).set({ docNo: r.old, docBase: r.docBase, lineNo: r.lineNo, updatedAt: new Date() }).where(eq(s.expEntries.id, r.id));
+  // files of an entry that stood alone follow it
+  for (const e of was) {
+    const to = rows.find((r) => r.id === e.id)!.docBase, from = baseOf(e);
+    if (from !== to && !(await docLines(tx, from)).length) await tx.update(s.expAttachments).set({ docBase: to }).where(eq(s.expAttachments.docBase, from));
+  }
+  return `${rows.length} entries`;
 }
 
 // =================================================================== change the number of a document (Master only)

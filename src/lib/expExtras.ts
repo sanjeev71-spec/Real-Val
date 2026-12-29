@@ -24,6 +24,7 @@ export function describeChange(action: string, data: Row, before: Row | null): s
   if (action === "create_doc") return `Created with ${lines(data).length} line(s)`;
   if (action === "merge_docs") return `Merged ${lines(data).length} entries into this document (${lines(data).map((l) => l.docNo).join(", ")})`;
   if (action === "rename_docno") return `DocNo changed from ${String(data.fromBase ?? "")} to ${String(data.newBase ?? "")}${lines(data).length > 1 ? ` (${lines(data).length} lines renumbered)` : ""}`;
+  if (action === "restore_docno") return `Old DocNo restored on ${lines(data).length} entries (${lines(data).map((l) => l.docNo).join(", ")})`;
   if (action === "split_line") return `Line ${lines(data)[0]?.docNo ?? ""} split out into its own document`;
   if (action === "delete_doc") return `Deleted (${lines(before).length} line(s))`;
   if (action === "update_doc") {

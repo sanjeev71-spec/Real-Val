@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export default async function ExpList({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireUser(["admin", "master"]);
+  const user = await requireUser(["admin", "master"]);
   const q = await searchParams;
   const size = [50, 100, 250].includes(Number(q.size)) ? Number(q.size) : 100;
   const [all, heads, modes] = await Promise.all([expWithCalc(), expHeadList(), activeModes()]);
@@ -31,6 +31,7 @@ export default async function ExpList({ searchParams }: { searchParams: Promise<
         <span className="text-sm text-[var(--muted)]">{matched.length.toLocaleString("en-IN")} of {all.length.toLocaleString("en-IN")} lines · latest pay date first</span>
         <a className="btn ml-auto" href={exportHref}>Download Excel{filtered ? " (this search)" : ""}</a>
         <a className="btn" href={`${exportHref}${filtered ? "&" : ""}exc=1`} title="Only the entries with a data exception (missing Head, BkgID, date, amount ...), ready to complete and upload">Download entries to complete</a>
+        {user.role === "master" && <Link className="btn" href="/exp/restore-docno" title="Put back the DocNos that earlier merges changed">Restore old Doc Nos</Link>}
         <Link className="btn btn-primary" href="/exp/new">+ New document</Link>
       </div>
 
