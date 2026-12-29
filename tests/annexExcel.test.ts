@@ -52,7 +52,7 @@ describe("Annex Excel", () => {
     expect(v["Received %"]).toBeCloseTo(650000 / 700000);
     expect(v["Company revenue (CoRev)"]).toBe(260000);
     expect(v["Pending due"]).toBe(500);
-    expect(v["Company slab"]).toBe("500 / 700");
+    expect("Company slab" in v).toBe(false);
   });
 
   it("some clubbed: the club is one sheet / one file, the others stay on their own", async () => {
@@ -88,6 +88,15 @@ describe("Annex Excel", () => {
     expect(beside["Total cost amount"]).toBe("(₹1,000 / sq ft)");
     const cost = [...Array(ws.rowCount)].map((_, i) => ws.getCell(i + 1, 1).value).find((v) => label(v) === "Total cost amount") as ExcelJS.CellRichTextValue;
     expect(cost.richText.map((p) => p.text.trim())).toEqual(["Total cost amount", "(₹1,000 / sq ft)", "(₹1,000 × 100 sq ft)"]);
+  });
+
+  it("no slab rows: each slab is in brackets beside its revenue", async () => {
+    const ws = (await load(await annexWorkbook([booking({ CSlab: "10% of BSP", CSlabType: "", DSlab: 17000, DSlabType: "LPHS", DirectorRevenue: 17000 })]))).worksheets[0];
+    const shown: Record<string, string[]> = {};
+    ws.eachRow((r) => { const v = r.getCell(1).value; if (v && typeof v === "object" && "richText" in v) shown[v.richText[0].text] = v.richText.slice(1).map((x) => x.text.trim()); });
+    expect("Director slab" in values(ws)).toBe(false);
+    expect(shown["Company revenue (CoRev)"]).toEqual(["(₹500 / sq ft)", "(10% of BSP)"]);
+    expect(shown["Director revenue"]).toEqual(["(₹170 / sq ft)", "(₹17,000 LPHS)"]);
   });
 
   it("two columns, each wide enough for its figures", async () => {

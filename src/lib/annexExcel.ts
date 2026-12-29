@@ -128,7 +128,7 @@ const widthOf = (t: string, size = 11, bold = false) => t.length * (size / 11) *
 /** As shown with rupees and Indian grouping; figures are given room to spare, since Excel shows #### for one that does not fit. */
 const figureWidth = (v: number, size: number) => widthOf(`− ₹${Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`, size, true) * 1.08 + 3;
 
-interface Style { strong?: boolean; band?: string; color?: string; big?: boolean; note?: string }
+interface Style { strong?: boolean; band?: string; color?: string; big?: boolean; note?: string | (string | undefined)[] }
 
 function addAnnexure(wb: ExcelJS.Workbook, name: string, p: { club: number; ids: string }, value: (field: string) => unknown, lines: ExpLine[]) {
   const ws = wb.addWorksheet(name, {
@@ -211,7 +211,7 @@ function addAnnexure(wb: ExcelJS.Workbook, name: string, p: { club: number; ids:
     if (typeof v === "number") cell.numFmt = format ?? inr(v);
     if (typeof v === "number") needB(figureWidth(v, size));
     else needB(widthOf(String(cell.value), size, true) + 3);
-    const extras = [extra ?? (format ? "" : perSqft(v)), o.note];
+    const extras = [extra ?? (format ? "" : perSqft(v)), ...[o.note].flat()];
     const labelWidth = widthOf(label, o.big ? 13 : 11, !!(o.strong || o.big)) + extras.reduce((w, x) => w + (x ? widthOf(`  (${x})`, 9) : 0), 0) + 3;
     needA(labelWidth);
     style(o, typeof v === "string" && widthOf(v, size, true) + 3 > 30 ? 15 * Math.ceil((widthOf(v, size, true) + 3) / 30) : 18);
@@ -245,15 +245,17 @@ function addAnnexure(wb: ExcelJS.Workbook, name: string, p: { club: number; ids:
   line("Received %", n("Recd%"), { note: txt("CalcBasis") ? `Calculated on ${txt("CalcBasis").toUpperCase() === "BSP" ? "basic price" : "total cost"}` : undefined }, "0.00%");
 
   section("Slabs and revenue");
-  const slab = (label: string, f: string, typeField: string) => {
+  /** The slab a revenue is worked out on, as entered: "10% of BSP", "₹17,000 LPHS". */
+  const slab = (f: string, typeField: string) => {
     const v = value(f), type = txt(typeField);
-    if (typeof v === "number") line(label, v, { note: type || undefined }, type.startsWith("%") ? "0.00%" : inr(v, true));
-    else line(label, text(v), { note: type || undefined });
+    const shown = typeof v !== "number" ? text(v)
+      : type.startsWith("%") ? `${Number((v * 100).toFixed(4))}%`
+      : `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    const kind = typeof v === "number" && type.startsWith("%") ? type.slice(1).trim().replace(/^(?=[A-Za-z])(?!of\b)/i, "of ") : type;
+    return [shown, kind].filter(Boolean).join(" ") || undefined;
   };
-  slab("Company slab", "CSlab", "CSlabType");
-  line("Company revenue (CoRev)", value("CoRev"), { strong: true, band: BAND });
-  slab("Director slab", "DSlab", "DSlabType");
-  line("Director revenue", value("DirectorRevenue"), { strong: true, band: BAND, note: n("BrokerAmt") || n("CreditNoteAmt") ? "After broker amount and client discount" : undefined });
+  line("Company revenue (CoRev)", value("CoRev"), { strong: true, band: BAND, note: slab("CSlab", "CSlabType") });
+  line("Director revenue", value("DirectorRevenue"), { strong: true, band: BAND, note: [slab("DSlab", "DSlabType"), n("BrokerAmt") || n("CreditNoteAmt") ? "After broker amount and client discount" : undefined] });
   if (n("UnitAdj")) line("Unit adjustment", n("UnitAdj"));
   if (n("FormRevised")) line("Form revised amount", n("FormRevised"));
 
