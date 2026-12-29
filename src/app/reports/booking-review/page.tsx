@@ -8,6 +8,7 @@ import { BkgTable } from "@/components/BkgTable";
 import { BookingView } from "@/components/BookingView";
 import { EventTable } from "@/components/EventTable";
 import { ExpTable } from "@/components/ExpTable";
+import { MergeBar } from "@/components/MergeBar";
 import { PopupArea } from "@/components/PopupArea";
 import { bkgFileCounts } from "@/lib/expExtras";
 import { Clip } from "@/components/Clip";
@@ -94,7 +95,7 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
       {full && (
         <PopupArea>
         <section className="space-y-2">
-          <p className="text-xs text-[var(--muted)]">Links below open in a pop-up window. Save there and close it: this page then shows the change.</p>
+          <p className="text-xs text-[var(--muted)]">Links below open in a pop-up window. Save there and close it: this page then shows the change. To merge Exp entries, tick them and use the bar at the bottom.</p>
           {found.map((r, i) => {
             const { history, events } = trail[i];
             const lines = reviewExp(exp, [r]);
@@ -113,7 +114,7 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
                   </Part>
                   <Part name={`Exp entries (${lines.length})`} open>
                     <div className="max-h-[28rem] overflow-auto">
-                      <ExpTable rows={lines} empty="No Exp entry carries this BkgID." />
+                      <ExpTable rows={lines} selectable empty="No Exp entry carries this BkgID." />
                     </div>
                   </Part>
                   {user.role === "master" && (
@@ -175,6 +176,8 @@ export default async function BookingReview({ searchParams }: { searchParams: Pr
         </section>
         </PopupArea>
       )}
+      {/* a new search starts with nothing selected */}
+      {full && <MergeBar key={new URLSearchParams(q).toString()} />}
     </div>
   );
 }

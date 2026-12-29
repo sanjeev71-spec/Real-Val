@@ -4,7 +4,7 @@ import { expFileCounts } from "@/lib/expExtras";
 import { Clip } from "@/components/Clip";
 
 // The Exp table as shown on the Exp page AND on Data exceptions: change the columns here and both follow.
-// `selectable` adds the tick boxes used for merging entries (Exp page only).
+// `selectable` adds the tick boxes used for merging entries (Exp page and Booking review).
 type Row = Record<string, unknown> & { id?: number };
 const text = (v: unknown) => String(v ?? "");
 const nameOnly = (v: unknown) => text(v).split("~")[0];
