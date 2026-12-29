@@ -1,7 +1,9 @@
 import { currentUser } from "@/lib/auth";
 import { computedBookings } from "@/lib/data";
 import JSZip from "jszip";
-import { annexFiles, annexWorkbook, asShown } from "@/lib/annexExcel";
+import { inArray, sql } from "drizzle-orm";
+import { getDb, schema as s } from "@/lib/db";
+import { EXP_LINES, annexFiles, annexWorkbook, asShown } from "@/lib/annexExcel";
 import { XLSX_TYPE, stampDate } from "@/lib/excelExport";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +30,10 @@ export async function POST(req: Request) {
   const byId = new Map((await computedBookings()).map((r) => [String(r.BkgID), r]));
   const missing = ids.filter((id) => !byId.has(id));
   if (missing.length) return new Response(`Not found in Bkg: ${missing.join(", ")}`, { status: 400 });
-  const rows = ids.map((id) => asShown(byId.get(id)!));
+  const db = await getDb();
+  const exp = await db.select({ bkgId: s.expEntries.bkgId, head: s.expEntries.head, mode: s.expEntries.mode, rp: s.expEntries.rp, gross: s.expEntries.gross })
+    .from(s.expEntries).where(inArray(sql`upper(${s.expEntries.bkgId})`, ids.map((id) => id.toUpperCase())));
+  const rows = ids.map((id) => ({ ...asShown(byId.get(id)!), [EXP_LINES]: exp.filter((e) => String(e.bkgId).toUpperCase() === id.toUpperCase()) }));
   const send = (data: Uint8Array, type: string, name: string) =>
     new Response(new Uint8Array(data), { headers: { "Content-Type": type, "Content-Disposition": `attachment; filename="${name}"` } });
   const label = `Annexure ${ids.length === 1 ? ids[0].replace(/[^\w-]/g, "") : `${ids.length} bookings`} ${stampDate()}`;

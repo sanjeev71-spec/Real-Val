@@ -1,6 +1,7 @@
-// "Annex Excel": the booking annexure (field names down column A, one value column), in the layout used for the Mentis check.
+// "Annex Excel": the booking annexure as a one-page card: price, client payments, slabs and revenue, dues, and what the company used TotRecd for.
 // Rows must come in as SHOWN (see asShown below).
 import ExcelJS from "exceljs";
+import { COMPANY } from "./company";
 
 type Row = Record<string, unknown>;
 
@@ -21,15 +22,42 @@ const COSTING = [
   "TotalCostPSF", "TotalCostAmt",
 ];
 export const ANNEX_FIELDS = [
-  "Director", "BuilderUID", "PaymentPlan", "Area", ...COSTING, "RC/RA", "SPD", "ChqAmt", "TotalRecdAmt", "Recd%", "CalcBasis", "CSlab",
-  "CSlabType", "CoRev", "UnitAdj", "FormRevised", "RecdFromClient", "BuilderDep", "CommBilled", "TotRecd", "PendDue", "FutDue", "OverRecd",
+  "Director", "BuilderUID", "PaymentPlan", "Area", ...COSTING, "BrokerAmt", "CreditNoteAmt", "RC/RA", "SPD", "ChqAmt", "TotalRecdAmt", "Recd%", "CalcBasis",
+  "CSlab", "CSlabType", "CoRev", "DSlab", "DSlabType", "DirectorRevenue", "UnitAdj", "FormRevised", "RecdFromClient", "BuilderDep", "CommRecd", "RecdNOC",
+  "CommBilled", "TotRecd", "CoRevRA", "PendDue", "FutDue", "OverRecd",
 ];
-const BLANK_ROWS = ["Corrected Area", "Corrected BSPPSF", "Corrected Discount", "Corrected CSlab", "Corrected BuilderDep", "Corrected CommBilled"];
-const SUMMED = new Set(["Area", "TotalCostAmt", "SPD", "ChqAmt", "TotalRecdAmt", "CoRev", "UnitAdj", "FormRevised", "RecdFromClient", "BuilderDep", "CommBilled", "TotRecd", "PendDue", "FutDue", "OverRecd"]);
+const SUMMED = new Set(["Area", "TotalCostAmt", "BrokerAmt", "CreditNoteAmt", "SPD", "ChqAmt", "TotalRecdAmt", "CoRev", "DirectorRevenue", "UnitAdj", "FormRevised",
+  "RecdFromClient", "BuilderDep", "CommRecd", "RecdNOC", "CommBilled", "TotRecd", "CoRevRA", "PendDue", "FutDue", "OverRecd"]);
 const RATES = new Set(COSTING.filter((f) => f !== "TotalCostAmt"));
-const YELLOW = new Set(["CSlab", "CSlabType", "CoRev"]);
-const GREEN = new Set(["UnitAdj", "PendDue", "FutDue"]);
-const NUM = "#,##0.##;-#,##0.##;0";
+const NUM = "#,##0;-#,##0;0";
+
+/** One Exp line of a booking; the route puts a booking's lines on its row under EXP_LINES. */
+export interface ExpLine { head: string | null; mode: string | null; rp: string | null; gross: number | null }
+export const EXP_LINES = "__exp";
+
+/** Heads already counted in TotRecd (money received by the company), so not listed again as usage. */
+const IN_TOTRECD = new Set(["recd from client", "builder deposit", "cost adjusted", "brokerage recd"]);
+
+/**
+ * What the company did with TotRecd: every other head on the booking, as payments less receipts (a negative figure is
+ * money that came in under that head). NOC / Billing lines are not money paid or received.
+ */
+export function usageOf(lines: ExpLine[]) {
+  const out = new Map<string, { head: string; used: number }>();
+  for (const e of lines) {
+    const mode = String(e.mode ?? "").trim().toLowerCase();
+    const head = String(e.head ?? "").trim() || "(no head)", key = head.toLowerCase();
+    if (mode === "noc" || mode === "billing" || IN_TOTRECD.has(key)) continue;
+    const rp = String(e.rp ?? "").trim().toLowerCase(), g = Number(e.gross) || 0;
+    // in some modes a Comm Paid line records commission paid out, whichever side it is booked on
+    const used = key === "comm paid" && COMPANY.annexCommModes.includes(mode) ? g : rp === "payment" ? g : rp === "receipt" ? -g : 0;
+    if (!used) continue;
+    const row = out.get(key) ?? { head, used: 0 };
+    row.used += used;
+    out.set(key, row);
+  }
+  return [...out.values()].filter((r) => Math.abs(r.used) > 0.005).sort((a, b) => a.head.localeCompare(b.head));
+}
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
 const text = (v: unknown) => String(v ?? "").trim();
@@ -69,7 +97,7 @@ export function combinedValue(field: string, rows: Row[]): unknown {
     return area === 0 ? null : rows.reduce((a, r) => a + num(r[field]) * num(r.Area), 0) / area;
   }
   const all = distinct(field === "Director" ? values.map(director) : values);
-  if (field === "CSlab" && all.length === 1) return values.find((v) => text(v) !== "");
+  if ((field === "CSlab" || field === "DSlab") && all.length === 1) return values.find((v) => text(v) !== "");
   return all.join(" / ") || null;
 }
 
@@ -84,31 +112,175 @@ function sheetName(wanted: string, used: Set<string>) {
   return name;
 }
 
-function addAnnexure(wb: ExcelJS.Workbook, name: string, heading: string, note: string | null, value: (field: string) => unknown) {
-  const ws = wb.addWorksheet(name, { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 1 } });
-  ws.getColumn(1).width = 44;
-  ws.getColumn(2).width = 26;
-  const title = ws.addRow([heading]);
-  title.font = { bold: true, size: 12 };
-  if (note) ws.addRow([note]).font = { italic: true, size: 9 };
-  const percentSlab = text(value("CSlabType")).startsWith("%");
-  for (const field of ANNEX_FIELDS) {
-    const raw = field === "Director" ? director(value(field)) : value(field);
-    if (field === "CSlabType" && text(raw) === "") continue; // the slab is written in words in CSlab
-    if (COSTING.includes(field) && blankOrZero(raw)) continue; // costing rows that are blank or nil are left out
-    const row = ws.addRow([field, raw === "" || raw === undefined ? null : raw]);
-    const cell = row.getCell(2);
-    cell.alignment = { horizontal: "right", wrapText: typeof raw === "string" };
-    if (typeof raw === "number") cell.numFmt = field === "Recd%" || (field === "CSlab" && percentSlab) ? "0.00%" : NUM;
-    const fill = YELLOW.has(field) ? "FFFFFF00" : GREEN.has(field) ? "FFC6EFCE" : null;
-    if (fill) for (const c of [1, 2]) row.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: fill } };
-    if (field === "OverRecd") for (const c of [1, 2]) row.getCell(c).font = { bold: true, color: { argb: "FFFF0000" } };
-  }
-  for (const label of BLANK_ROWS) ws.addRow([label, null]);
-  ws.eachRow((row, i) => {
-    if (i === 1 || (note && i === 2)) return;
-    for (const c of [1, 2]) row.getCell(c).border = { bottom: { style: "hair", color: { argb: "FFBFBFBF" } } };
+const NAVY = "FF14304F", BAND = "FFEFF4F6", GREEN = "FF0B6B4F", MINT = "FFE0F2EA", RED = "FFC00000", GREY = "FF5F6B7A", LINE = "FFD5DDE5", WHITE = "FFFFFFFF", BLACK = "FF000000", SHADE = "FFA6A6A6";
+const fill = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+
+/** Rupees with Indian grouping (the figure is fixed, so the pattern can follow its size). */
+export function inr(v: number, paise = false) {
+  const a = Math.abs(v);
+  const body = (a >= 1e7 ? "##\\,##\\,##\\,##0" : a >= 1e5 ? "##\\,##\\,##0" : "#,##0") + (paise && a % 1 >= 0.005 ? ".00" : "");
+  return `"₹"${body};"− ₹"${body};"–"`;
+}
+const rupees = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+/** Column width (in Excel's units, one digit of 11pt Calibri) that a piece of text needs. */
+const widthOf = (t: string, size = 11, bold = false) => t.length * (size / 11) * (bold ? 1.08 : 1);
+/** As shown with rupees and Indian grouping; figures are given room to spare, since Excel shows #### for one that does not fit. */
+const figureWidth = (v: number, size: number) => widthOf(`− ₹${Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`, size, true) * 1.08 + 3;
+
+interface Style { strong?: boolean; band?: string; color?: string; big?: boolean; note?: string }
+
+function addAnnexure(wb: ExcelJS.Workbook, name: string, p: { club: number; ids: string }, value: (field: string) => unknown, lines: ExpLine[]) {
+  const ws = wb.addWorksheet(name, {
+    views: [{ showGridLines: false }],
+    pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true, margins: { left: 0.4, right: 0.4, top: 0.4, bottom: 0.4, header: 0, footer: 0 } },
   });
+  // two columns, each only as wide as its longest entry
+  let wideA = 30, wideB = 14, r = 0;
+  const needA = (w: number) => { wideA = Math.max(wideA, Math.min(80, w)); };
+  const needB = (w: number) => { wideB = Math.max(wideB, Math.min(30, w)); };
+  const font = (o: Partial<ExcelJS.Font> = {}) => ({ name: "Calibri", size: 11, color: { argb: NAVY }, ...o });
+  const paint = (row: number, argb: string) => { for (let c = 1; c <= 2; c++) ws.getCell(row, c).fill = fill(argb); };
+  const txt = (f: string) => text(value(f));
+  const n = (f: string) => num(value(f));
+  const area = n("Area");
+  const LIGHT = "FF8A96A6";
+  const whole = (v: number) => `${v < 0 ? "− " : ""}₹${Math.round(Math.abs(v)).toLocaleString("en-IN")}`;
+  /** Particulars, then each remark (the other figure, how it is worked out) in its own brackets in a lighter font. */
+  const particulars = (label: string, extras: (string | undefined)[], o: Style): ExcelJS.CellValue => {
+    const shown = extras.filter(Boolean);
+    if (!shown.length) return label;
+    const base = font({ bold: !!(o.strong || o.big), size: o.big ? 13 : 11, color: { argb: o.color ?? NAVY } });
+    const light = font({ size: 9, color: { argb: LIGHT } });
+    return { richText: [{ text: label, font: base }, ...shown.map((x) => ({ text: `  (${x})`, font: light }))] };
+  };
+  const perSqft = (v: unknown) => (typeof v === "number" && v && area ? `${whole(v / area)} / sq ft` : "");
+
+  // one heading row: BkgID | Client | Builder | Project | Director, wrapping when it is longer than the two columns
+  const heading = [p.ids, txt("Client"), txt("Builder"), txt("Project"), director(value("Director")) && `Director: ${director(value("Director"))}`].filter(Boolean).join("  |  ");
+  r++; ws.mergeCells(r, 1, r, 2); paint(r, SHADE); // Excel's "White, Background 1, Darker 35%"
+  const top = ws.getCell(r, 1);
+  top.value = heading;
+  top.font = font({ size: 12, bold: true, italic: true, color: { argb: BLACK } });
+  top.alignment = { vertical: "middle", indent: 1, wrapText: true };
+
+  const tiles: [string, string][] = [
+    ["Unit No.", txt("UnitNo")], ["Area", n("Area") ? `${n("Area").toLocaleString("en-IN", { maximumFractionDigits: 2 })} sq ft` : ""],
+    ["Payment Plan", txt("PaymentPlan")], ["Builder UID", txt("BuilderUID")],
+  ];
+  // two to a row, each as "Label : value" in one cell
+  for (let t = 0; t < tiles.length; t += 2) {
+    r++; paint(r, BAND);
+    let long = false;
+    tiles.slice(t, t + 2).forEach(([label, v], i) => {
+      const c = ws.getCell(r, i + 1), shown = v || "–";
+      c.value = { richText: [{ text: `${label} : `, font: font({ bold: true, color: { argb: GREY } }) }, { text: shown, font: font({ bold: true }) }] };
+      c.alignment = { indent: 1, vertical: "middle", wrapText: true };
+      const need = widthOf(`${label} : ${shown}`, 11, true) + 3;
+      (i === 0 ? needA : needB)(need);
+      long ||= need > (i === 0 ? 80 : 30);
+    });
+    ws.getRow(r).height = long ? 32 : 19;
+  }
+
+  const section = (title: string, head = "Amount") => {
+    r++; ws.getRow(r).height = 10;
+    r++; ws.getRow(r).height = 22;
+    needA(widthOf(title, 13, true) + 2);
+    [title, head].forEach((h, i) => {
+      const c = ws.getCell(r, i + 1); c.value = h || null;
+      c.font = i === 0 ? font({ size: 13, bold: true }) : font({ size: 9, bold: true, color: { argb: GREY } });
+      c.alignment = { horizontal: i === 0 ? "left" : "right", vertical: "bottom" };
+      c.border = { bottom: { style: "medium", color: { argb: NAVY } } };
+    });
+  };
+  const style = (o: Style, height = 18) => {
+    ws.getRow(r).height = o.big ? 28 : height;
+    if (o.band) paint(r, o.band);
+    for (let c = 1; c <= 2; c++) ws.getCell(r, c).border = { bottom: { style: "hair", color: { argb: LINE } } };
+    ws.getCell(r, 1).font = font({ bold: !!(o.strong || o.big), size: o.big ? 13 : 11, color: { argb: o.color ?? NAVY } });
+    ws.getCell(r, 1).alignment = { vertical: "middle", indent: 1 };
+    ws.getCell(r, 2).font = font({ bold: true, size: o.big ? 15 : 11, color: { argb: o.color ?? NAVY } });
+    ws.getCell(r, 2).alignment = { horizontal: "right", vertical: "middle", wrapText: true };
+  };
+  /** particulars | figure */
+  const line = (label: string, v: unknown, o: Style = {}, format?: string, extra?: string) => {
+    r++;
+    const cell = ws.getCell(r, 2), size = o.big ? 15 : 11;
+    cell.value = (v === "" || v === undefined || v === null ? "–" : v) as ExcelJS.CellValue;
+    if (typeof v === "number") cell.numFmt = format ?? inr(v);
+    if (typeof v === "number") needB(figureWidth(v, size));
+    else needB(widthOf(String(cell.value), size, true) + 3);
+    const extras = [extra ?? (format ? "" : perSqft(v)), o.note];
+    const labelWidth = widthOf(label, o.big ? 13 : 11, !!(o.strong || o.big)) + extras.reduce((w, x) => w + (x ? widthOf(`  (${x})`, 9) : 0), 0) + 3;
+    needA(labelWidth);
+    style(o, typeof v === "string" && widthOf(v, size, true) + 3 > 30 ? 15 * Math.ceil((widthOf(v, size, true) + 3) / 30) : 18);
+    ws.getCell(r, 1).value = particulars(label, extras, o);
+    ws.getCell(r, 1).alignment = { vertical: "middle", indent: 1, wrapText: labelWidth > 80 };
+    if (labelWidth > 80) ws.getRow(r).height = 30;
+  };
+  const rate = (label: string, v: number, o: Style = {}) => line(label, v, o, inr(v, true), area && v ? whole(Math.abs(v) * area) : "");
+  const one = !p.club;
+
+  section("Price and charges", "Per sq ft");
+  rate("Basic price (BSP)", n("BSPPSF"));
+  const discounts: [string, string][] = [
+    ["InaugralDiscountPSF", "Inaugural discount"], ["NPVDiscountPSF", "NPV discount"], ["SchemeDiscountPSF", "Scheme discount"], ["FormRevisedPSF", "Form revised"],
+    ["AgreementRevisedPSF", "Agreement revised"], ["PaymentPlanDiscountPSF", "Payment plan discount"], ["OnFormDiscountPSF", "On-form discount"],
+  ];
+  for (const [f, label] of discounts) if (n(f)) rate(`Less: ${label}`, -n(f));
+  if (n("NetBSPPSF")) rate("Net basic price", n("NetBSPPSF"), { strong: true });
+  for (const [f, label] of [["PLCPSF", "PLC"], ["IFMSPSF", "IFMS"], ["PowerBackupPSF", "Power backup"], ["SinkingFundClubPSF", "Sinking fund / club"], ["OtherChargesPSF", "Other charges"]])
+    if (n(f)) rate(`Add: ${label}`, n(f));
+  if (n("TotalChargesPSF")) rate("Total charges", n("TotalChargesPSF"), { strong: true });
+  if (n("TotalCostPSF")) rate("Total cost per sq ft", n("TotalCostPSF"), { strong: true, band: BAND });
+  line("Total cost amount", n("TotalCostAmt"), { big: true, band: MINT, color: GREEN, note: one && n("Area") && n("TotalCostPSF") ? `${rupees(n("TotalCostPSF"))} × ${n("Area").toLocaleString("en-IN")} sq ft` : undefined });
+  line("Broker amount", n("BrokerAmt"), { note: one ? txt("BrokerName") || undefined : undefined });
+  line("Client discount", n("CreditNoteAmt"));
+
+  section("Received from client");
+  line("SPD", n("SPD"));
+  line("Cheque amount", n("ChqAmt"));
+  line("Total received from client", n("TotalRecdAmt"), { strong: true, band: BAND });
+  line("Received %", n("Recd%"), { note: txt("CalcBasis") ? `Calculated on ${txt("CalcBasis").toUpperCase() === "BSP" ? "basic price" : "total cost"}` : undefined }, "0.00%");
+
+  section("Slabs and revenue");
+  const slab = (label: string, f: string, typeField: string) => {
+    const v = value(f), type = txt(typeField);
+    if (typeof v === "number") line(label, v, { note: type || undefined }, type.startsWith("%") ? "0.00%" : inr(v, true));
+    else line(label, text(v), { note: type || undefined });
+  };
+  slab("Company slab", "CSlab", "CSlabType");
+  line("Company revenue (CoRev)", value("CoRev"), { strong: true, band: BAND });
+  slab("Director slab", "DSlab", "DSlabType");
+  line("Director revenue", value("DirectorRevenue"), { strong: true, band: BAND, note: n("BrokerAmt") || n("CreditNoteAmt") ? "After broker amount and client discount" : undefined });
+  if (n("UnitAdj")) line("Unit adjustment", n("UnitAdj"));
+  if (n("FormRevised")) line("Form revised amount", n("FormRevised"));
+
+  section("Company receipts and dues");
+  line("Received from client, excl. cheque", n("RecdFromClient"));
+  if (n("BuilderDep")) line("Less: Builder deposit", -n("BuilderDep"));
+  if (n("CommRecd")) line("Brokerage received", n("CommRecd"));
+  if (n("RecdNOC")) line("Received by NOC", n("RecdNOC"));
+  if (n("CommBilled")) line("Brokerage billed", n("CommBilled"));
+  line("Total received by company (TotRecd)", n("TotRecd"), { strong: true, band: BAND });
+  line("Revenue due so far", n("CoRevRA"), { note: txt("RC/RA") ? `As per ${txt("RC/RA")}` : undefined });
+  line("Pending due", n("PendDue"), { big: true, band: MINT, color: GREEN });
+  line("Future due", n("FutDue"), { strong: true });
+  if (n("OverRecd")) line("Over received", n("OverRecd"), { strong: true, color: RED });
+
+  section("Usage of amount received by company");
+  const uses = usageOf(lines);
+  line("Total received by company (TotRecd)", n("TotRecd"), { strong: true, band: BAND });
+  for (const u of uses) line(`${u.used > 0 ? "Less" : "Add"}: ${u.head}`, -u.used);
+  const balance = n("TotRecd") - uses.reduce((a, u) => a + u.used, 0);
+  line(balance < 0 ? "Paid in excess of amount received" : "Balance in hand", balance, { big: true, band: MINT, color: balance < 0 ? RED : GREEN });
+  ws.getColumn(1).width = Math.ceil(wideA);
+  ws.getColumn(2).width = Math.ceil(wideB);
+  // Excel does not grow a merged row by itself, so the lines the heading needs are worked out from the column widths
+  const across = Math.ceil(wideA) + Math.ceil(wideB) - 3;
+  ws.getRow(1).height = 6 + 16 * Math.ceil((widthOf(heading, 12, true) * 0.82) / across); // ordinary text is narrower than digits
+  ws.pageSetup.printArea = `A1:B${r}`;
 }
 
 const INDEX_FIELDS = ["TotalCostAmt", "TotalRecdAmt", "CoRev", "TotRecd", "PendDue", "FutDue", "OverRecd"];
@@ -130,15 +302,10 @@ const joined = (p: Part, field: string) => distinct(p.rows.map((r) => r[field]))
 
 function addPart(wb: ExcelJS.Workbook, p: Part, used: Set<string>): string {
   const name = sheetName(p.club ? "Clubbed" : text(p.rows[0].Client) || text(p.rows[0].BkgID), used);
-  const heading = HEADING.map((f) => joined(p, f)).join("~");
-  const note = p.club ? `Clubbed figures of ${p.rows.length} bookings: amounts and Area added, per-sq-ft rates averaged by area.` : null;
-  addAnnexure(wb, name, heading, note, (f) => value(p, f));
-  if (p.club) {
-    const ws = wb.getWorksheet(name)!;
-    ws.mergeCells("A1:B1");
-    ws.getCell("A1").alignment = { wrapText: true, vertical: "top" };
-    ws.getRow(1).height = 16 * Math.max(1, Math.ceil(heading.length / 62));
-  }
+  const lines = p.rows.flatMap((r) => (r[EXP_LINES] as ExpLine[] | undefined) ?? []);
+  // the card's heading fields are listed, not merged, for clubbed bookings
+  const shown = (f: string) => (p.club && ["Client", "Project", "Builder", "UnitNo", "FormStatus", "BrokerName"].includes(f) ? joined(p, f) : value(p, f));
+  addAnnexure(wb, name, { club: p.club ? p.rows.length : 0, ids: joined(p, "BkgID") }, shown, lines);
   return name;
 }
 
@@ -149,19 +316,23 @@ export async function annexWorkbook(rows: Row[], clubIds: readonly string[] = []
   const wb = new ExcelJS.Workbook();
   const used = new Set<string>(["index"]);
   const parts = annexParts(rows, clubIds);
-  const index = parts.length > 1 ? wb.addWorksheet("Index") : null;
+  const index = parts.length > 1 ? wb.addWorksheet("Index", { pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } }) : null;
   const listed = parts.map((p) => [addPart(wb, p, used), p] as const);
   if (index) {
     const head = index.addRow(["Sheet", "BkgID", "Client", "Project", "UnitNo", "FormStatus", ...INDEX_FIELDS]);
-    head.font = { bold: true };
-    head.eachCell((c) => { c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D9D9" } }; });
+    head.font = { bold: true, color: { argb: WHITE } };
+    head.eachCell((c) => { c.fill = fill(NAVY); });
     for (const [name, p] of listed) {
       index.addRow([name, ...["BkgID", "Client", "Project", "UnitNo", "FormStatus"].map((f) => joined(p, f)), ...INDEX_FIELDS.map((f) => value(p, f) ?? null)]);
     }
     const total = index.addRow(["TOTAL", "", "", "", "", "", ...INDEX_FIELDS.map((f) => rows.reduce((a, r) => a + num(r[f]), 0))]);
     total.font = { bold: true };
-    [26, 12, 28, 22, 10, 11, ...INDEX_FIELDS.map(() => 15)].forEach((w, i) => { index.getColumn(i + 1).width = w; });
     INDEX_FIELDS.forEach((_, i) => { index.getColumn(7 + i).numFmt = NUM; });
+    index.columns.forEach((col) => {
+      let wide = 6;
+      col.eachCell!((c, row) => { wide = Math.max(wide, typeof c.value === "number" ? Math.round(c.value).toLocaleString("en-US").length * 1.1 + 3 : widthOf(String(c.value ?? ""), 11, row === 1) + 2); });
+      col.width = Math.ceil(Math.min(45, wide));
+    });
   }
   return save(wb);
 }
