@@ -18,6 +18,7 @@ export interface ExpDocFormProps {
   knownBookings?: BkgHit[]; // bookings already used by the lines of this document (the rest are searched on demand)
   chqLists?: { purposes: string[]; paymentModes: string[]; banks: string[] };
   docBase?: string | null; // set when editing an existing document
+  docNos?: Record<number, string>; // the stored DocNo of each line, by id
   draftId?: number | null; // set when a saved draft was opened
   initial?: { header: Record<string, V>; lines: DocLine[] };
 }
@@ -257,7 +258,7 @@ Unsaved edits on this page are not kept.`)) return;
           <div><label className="label" htmlFor="narration">Narration (all lines)</label><input id="narration" className="input" value={String(header.narration ?? "")} onChange={(e) => setH("narration", e.target.value || null)} /></div>
         </div>
         <p className="mt-2 text-xs text-[var(--muted)]">
-          Lines are numbered {editing ? p.docBase : "BASE"}-01, -02 … A one-line document keeps just the base number. Changing a header field changes every line that still has the old value; each line can differ.
+          Lines are numbered {editing ? p.docBase : "BASE"}-01, -02 … A one-line document keeps just the base number, also when lines are added to it. Changing a header field changes every line that still has the old value; each line can differ.
           {!editing && " Leave the number blank for Chq-nnnnn (Chq) or RPnnnnn, or type your own such as NOC-0419. For NOC entries put the NOC number under Bill / NOC No."}
         </p>
       </section>
@@ -297,7 +298,7 @@ Unsaved edits on this page are not kept.`)) return;
             <tbody>
               {lines.map((l, i) => (
                 <tr key={i}>
-                  <td className="sticky left-0 z-[1] bg-white text-xs text-[var(--muted)]">{i + 1}{l.id === undefined && editing ? <span className="ml-1 text-emerald-600" title="new line">●</span> : null}</td>
+                  <td className="sticky left-0 z-[1] bg-white text-xs text-[var(--muted)]">{i + 1}{l.id === undefined && editing ? <span className="ml-1 text-emerald-600" title="new line">●</span> : null}{l.id !== undefined && p.docNos?.[l.id] ? <div className="whitespace-nowrap text-[10px]" title="DocNo of this line">{p.docNos[l.id]}</div> : null}</td>
                   {COLS.map((c) => <td key={c.k} style={{ minWidth: c.w }} className={err(i, c.k) ? "bg-red-50" : ""}>{cell(i, c)}</td>)}
                   <td className="sticky right-0 z-[1] whitespace-nowrap bg-white text-right">
                     {editing && l.id !== undefined && lines.length > 1 && <><button type="button" className="btn h-7 px-2" title="Make this line a document of its own" disabled={pending} onClick={() => splitOut(i)}>Split out</button>{" "}</>}

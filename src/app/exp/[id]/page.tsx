@@ -40,7 +40,7 @@ export default async function ExpDocument({ params }: { params: Promise<{ id: st
         {user.role === "master" && (line.docBase || line.docNo) && <RenameDocNo base={base} lines={rows.length} />}
       </div>
       <p className="text-sm text-[var(--muted)]">{user.role === "master" ? "Changes are saved immediately." : "Edits and deletions go to the Master for approval."}</p>
-      <ExpDocForm key={base} role={user.role} {...f} docBase={base} knownBookings={known} initial={{ header, lines }} />
+      <ExpDocForm key={base} role={user.role} {...f} docBase={base} docNos={Object.fromEntries(rows.map((e) => [e.id, e.docNo ?? ""]))} knownBookings={known} initial={{ header, lines }} />
       <AttachmentsPanel base={base} userId={user.id} isMaster={user.role === "master"}
         items={atts.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, size: a.size, uploadedBy: a.uploadedBy, uploadedByName: nameOf.get(a.uploadedBy) ?? "—", createdAt: a.createdAt.toISOString() }))} />
       <section className="card overflow-x-auto">

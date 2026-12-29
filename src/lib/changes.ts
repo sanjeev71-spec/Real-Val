@@ -10,7 +10,7 @@ import { parsePasteMonth } from "./pasteLines";
 import type { User } from "./auth";
 import { COMPANY } from "./company";
 import { resyncEmployees } from "./empSync";
-import { lineDocNo, splitDocNo, validDocBase } from "./docNo";
+import { homeOf, lineDocNo, ofDocument, splitDocNo, validDocBase } from "./docNo";
 import { applyBkgUpload, type BkgUploadData } from "./bkgUpload";
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -600,23 +600,25 @@ export async function normalizeExpDoc(raw: Record<string, unknown>, existingBase
   return { data: { docBase, lines }, errors };
 }
 
-/** Next document number: Chq-nnnnn for a Chq document, RPnnnnn otherwise (looks at document numbers, not lines). */
+/** The highest automatic number in use: a merged entry keeps its DocNo, so DocNos count as well as document numbers. */
+async function lastNumber(tx: Tx, prefix: string): Promise<number> {
+  const r = await tx.execute(sql`select max((substring(x from ${`^${prefix}([0-9]+)`}))::int) as n from (select doc_base as x from exp_entries union all select doc_no from exp_entries) t where x ~ ${`^${prefix}[0-9]+(-[0-9]+[A-Z]?)?$`}`);
+  return (("rows" in r ? r.rows : r) as { n: number | null }[])[0]?.n ?? 0;
+}
+
+/** Next document number: Chq-nnnnn for a Chq document, RPnnnnn otherwise. */
 async function nextDocBase(tx: Tx, mode: string | null): Promise<string> {
   await tx.execute(sql`select pg_advisory_xact_lock(424243)`);
   const prefix = str(mode).toLowerCase() === "chq" ? "Chq-" : "RP";
-  const r = await tx.execute(sql`select max((substring(doc_base from ${prefix.length + 1}::int))::int) as n from exp_entries where doc_base ~ ${"^" + prefix + "[0-9]+$"}`);
-  const rows = ("rows" in r ? r.rows : r) as { n: number | null }[];
-  return `${prefix}${String((rows[0]?.n ?? 0) + 1).padStart(5, "0")}`;
+  return `${prefix}${String((await lastNumber(tx, prefix)) + 1).padStart(5, "0")}`;
 }
 
 const lineValues = (l: ExpDocLine) => Object.fromEntries(EXP_FIELDS.filter((k) => (k !== "relatedEmpName" && k !== "expMonth" && k !== "billNo") || l[k] !== undefined).map((k) => [k, l[k] ?? null]));
 
-/** A one-line document that gets more lines: its own line becomes -01, so the document reads -01, -02, -03. */
+/** A one-line document that gets more lines: its own line counts as line 1 and keeps its DocNo, so the added ones are -02, -03. */
 async function numberFirstLine(tx: Tx, base: string, cur: { id: number; docNo: string | null; lineNo: number | null }[]) {
   if (cur.length !== 1 || cur[0].lineNo !== null || cur[0].docNo !== base) return;
-  const docNo = lineDocNo(base, 1);
-  if ((await tx.select({ id: s.expEntries.id }).from(s.expEntries).where(eq(s.expEntries.docNo, docNo))).length) return;
-  await tx.update(s.expEntries).set({ docNo, lineNo: 1, updatedAt: new Date() }).where(eq(s.expEntries.id, cur[0].id));
+  await tx.update(s.expEntries).set({ lineNo: 1, updatedAt: new Date() }).where(eq(s.expEntries.id, cur[0].id));
   cur[0].lineNo = 1;
 }
 
@@ -725,10 +727,7 @@ async function applyBulkUpload(tx: Tx, d: ExpUploadData, before: Record<string, 
   if (creates.length) {
     await tx.execute(sql`select pg_advisory_xact_lock(424243)`);
     const nextNo: Record<string, number> = {};
-    for (const prefix of ["Chq-", "RP"]) {
-      const r = await tx.execute(sql`select max((substring(doc_base from ${prefix.length + 1}::int))::int) as n from exp_entries where doc_base ~ ${"^" + prefix + "[0-9]+$"}`);
-      nextNo[prefix] = (("rows" in r ? r.rows : r) as { n: number | null }[])[0]?.n ?? 0;
-    }
+    for (const prefix of ["Chq-", "RP"]) nextNo[prefix] = await lastNumber(tx, prefix);
     const typed = creates.map((c) => c.docBase).filter((x): x is string => !!x);
     if (typed.length) {
       const clash = await tx.select({ id: s.expEntries.id, b: s.expEntries.docBase, n: s.expEntries.docNo }).from(s.expEntries)
@@ -793,6 +792,7 @@ type ExpRowDb = typeof s.expEntries.$inferSelect;
 const baseOf = (r: ExpRowDb) => r.docBase ?? r.docNo ?? String(r.id);
 
 /**
+ * The entries are put in one document; each keeps its own DocNo (only one without a number gets a line number).
  * The merged document takes the number of `into` (the document of one of the selected entries, chosen by the user);
  * without it, of the entry entered first (lowest id).
  */
@@ -808,12 +808,10 @@ export async function previewMerge(db: DB | Tx, ids: number[], into?: string) {
   }
   const base = baseOf(sel[0]);
   const cur = await docLines(db, base);
-  const already = new Set(cur.map((c) => c.id));
-  let next = Math.max(0, ...cur.map((c) => c.lineNo ?? 0), cur.length > 1 || sel[0].lineNo !== null ? 0 : 1) + 1;
+  let next = Math.max(0, ...cur.map((c) => c.lineNo ?? 0));
   const plan = sel.map((r) => {
-    if (r.id === sel[0].id) return { id: r.id, was: r.docNo ?? "", will: r.lineNo === null ? lineDocNo(base, 1) : r.docNo ?? "", row: r };
-    if (already.has(r.id)) return { id: r.id, was: r.docNo ?? "", will: r.docNo ?? "", row: r };
-    return { id: r.id, was: r.docNo ?? "", will: lineDocNo(base, next++), row: r };
+    const line = baseOf(r) === base && r.lineNo !== null ? r.lineNo : ++next;
+    return { id: r.id, from: baseOf(r), was: r.docNo ?? "", will: r.docNo || lineDocNo(base, line), line, row: r };
   });
   const fromBases = [...new Set(sel.map(baseOf).filter((b) => b !== base))];
   const taken = await db.select({ id: s.expEntries.id, docNo: s.expEntries.docNo }).from(s.expEntries).where(inArray(s.expEntries.docNo, plan.map((x) => x.will).filter(Boolean)));
@@ -834,12 +832,9 @@ export async function requestMerge(user: User, ids: number[], into?: string): Pr
 async function applyMerge(tx: Tx, d: { ids?: number[]; docBase?: string }): Promise<string> {
   const p = await previewMerge(tx, d.ids ?? [], d.docBase);
   if (!p.ok) throw new Error(p.message);
-  const first = p.plan[0];
-  if (first.will !== first.was) await tx.update(s.expEntries).set({ docBase: p.base, lineNo: 1, docNo: first.will, updatedAt: new Date() }).where(eq(s.expEntries.id, first.id));
-  for (const x of p.plan.slice(1)) {
-    if (x.will === x.was) continue;
-    const n = splitDocNo(x.will).line;
-    await tx.update(s.expEntries).set({ docBase: p.base, lineNo: n, docNo: x.will, updatedAt: new Date() }).where(eq(s.expEntries.id, x.id));
+  for (const x of p.plan) {
+    if (x.row.docBase === p.base && x.row.lineNo === x.line && x.will === x.was) continue;
+    await tx.update(s.expEntries).set({ docBase: p.base, lineNo: x.line, docNo: x.will, updatedAt: new Date() }).where(eq(s.expEntries.id, x.id));
   }
   // files attached to a document that no longer has any line follow the merged document
   for (const b of p.fromBases) {
@@ -865,6 +860,12 @@ async function applySplit(tx: Tx, d: { lineId?: number }): Promise<string> {
   const [line] = await tx.select().from(s.expEntries).where(eq(s.expEntries.id, d.lineId ?? -1));
   if (!line) throw new Error("The line no longer exists");
   if ((await docLines(tx, baseOf(line))).length < 2) throw new Error("The document has only one line now");
+  // an entry that came in by a merge goes back to the document of its own DocNo, which stays as it is
+  if (line.docNo && !ofDocument(line.docNo, baseOf(line))) {
+    const own = homeOf(line.docNo);
+    await tx.update(s.expEntries).set({ docBase: own.base, lineNo: own.line, updatedAt: new Date() }).where(eq(s.expEntries.id, line.id));
+    return own.base;
+  }
   const base = await nextDocBase(tx, line.mode);
   await tx.update(s.expEntries).set({ docBase: base, lineNo: null, docNo: base, updatedAt: new Date() }).where(eq(s.expEntries.id, line.id));
   return base;
@@ -885,8 +886,8 @@ export async function previewRename(db: DB | Tx, oldBase: string, typed: string)
     const was = r.docNo ?? "";
     let will: string;
     if (single) will = newBase;
-    else if (was.toLowerCase().startsWith(oldBase.toLowerCase() + "-")) will = newBase + was.slice(oldBase.length);
-    else will = lineDocNo(newBase, r.lineNo ?? i + 1);
+    else if (was && ofDocument(was, oldBase)) will = newBase + was.slice(oldBase.length);
+    else will = was || lineDocNo(newBase, r.lineNo ?? i + 1);
     return { id: r.id, was, will, row: r };
   });
   const ids = new Set(cur.map((r) => r.id));
@@ -917,7 +918,7 @@ async function applyRename(tx: Tx, d: { fromBase?: string; newBase?: string }): 
   // two steps so that a line number never clashes with another line of the same document on the way
   for (const x of p.plan) await tx.update(s.expEntries).set({ docNo: `~rn${x.id}` }).where(eq(s.expEntries.id, x.id));
   for (const x of p.plan) {
-    await tx.update(s.expEntries).set({ docBase: p.newBase, docNo: x.will, lineNo: p.plan.length === 1 && x.will === p.newBase ? null : splitDocNo(x.will).line ?? x.row.lineNo, updatedAt: new Date() }).where(eq(s.expEntries.id, x.id));
+    await tx.update(s.expEntries).set({ docBase: p.newBase, docNo: x.will, lineNo: p.plan.length === 1 && x.will === p.newBase ? null : ofDocument(x.will, p.newBase) ? splitDocNo(x.will).line ?? x.row.lineNo : x.row.lineNo, updatedAt: new Date() }).where(eq(s.expEntries.id, x.id));
   }
   await tx.update(s.expAttachments).set({ docBase: p.newBase }).where(eq(s.expAttachments.docBase, p.oldBase));
   return p.newBase;

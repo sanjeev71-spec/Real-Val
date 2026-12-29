@@ -120,7 +120,7 @@ export async function checkExpUpload(raw: Record<string, unknown>[], opts: ExpBu
       const x = list.find((y) => y.e.id === p.id);
       if (!x) continue;
       x.r.doc = `merged into ${pv.base}`;
-      if (p.will !== p.was) { x.r.kind = "changed"; x.r.changes.push({ field: "DocNo", from: p.was, to: p.will }); }
+      if (p.from !== pv.base) { x.r.kind = "changed"; x.r.changes.push({ field: "Document", from: p.from, to: pv.base }); }
     }
   }
 

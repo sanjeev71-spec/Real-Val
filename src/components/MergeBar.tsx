@@ -3,7 +3,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { mergeExpAction, mergePreviewAction } from "@/app/actions";
 
-type Plan = { ok: true; base: string; bases: string[]; rows: { id: number; was: string; will: string; payDate: string | null; head: string | null; rp: string | null; gross: number | null; narration: string | null }[] };
+type Plan = { ok: true; base: string; bases: string[]; rows: { id: number; from: string; was: string; will: string; payDate: string | null; head: string | null; rp: string | null; gross: number | null; narration: string | null }[] };
 
 /** Ticking entries in the Exp list (checkboxes carry data-merge="<id>") and merging them into one document. */
 export function MergeBar() {
@@ -64,11 +64,11 @@ export function MergeBar() {
                 </select>
               </label>
             )}
-            <p className="text-sm">The selected entries become lines of document <b>{plan.base}</b>. Lines you have not selected stay where they are. Amounts and dates do not change.</p>
+            <p className="text-sm">The selected entries are put together in document <b>{plan.base}</b>. Each keeps its own DocNo. Lines you have not selected stay where they are. Amounts and dates do not change.</p>
             <div className="tablewrap mt-2 max-h-48">
               <table className="table">
-                <thead><tr><th>Now</th><th>Becomes</th><th>Pay date</th><th>Head</th><th>R/P</th><th className="text-right">Gross</th><th>Narration</th></tr></thead>
-                <tbody>{plan.rows.map((r) => <tr key={r.id}><td>{r.was}</td><td className="font-semibold">{r.will}</td><td>{r.payDate}</td><td>{r.head}</td><td>{r.rp}</td><td className="text-right">{r.gross?.toLocaleString("en-IN")}</td><td><span className="cell-trunc max-w-[16rem]">{r.narration}</span></td></tr>)}</tbody>
+                <thead><tr><th>DocNo</th><th>Document now</th><th>After merge</th><th>Pay date</th><th>Head</th><th>R/P</th><th className="text-right">Gross</th><th>Narration</th></tr></thead>
+                <tbody>{plan.rows.map((r) => <tr key={r.id}><td className="font-semibold">{r.will}</td><td>{r.from}</td><td>{plan.base}</td><td>{r.payDate}</td><td>{r.head}</td><td>{r.rp}</td><td className="text-right">{r.gross?.toLocaleString("en-IN")}</td><td><span className="cell-trunc max-w-[16rem]">{r.narration}</span></td></tr>)}</tbody>
               </table>
             </div>
             <div className="mt-2 flex gap-2">
