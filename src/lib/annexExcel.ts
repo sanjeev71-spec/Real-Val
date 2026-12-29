@@ -233,8 +233,9 @@ function addAnnexure(wb: ExcelJS.Workbook, name: string, p: { club: number; ids:
   for (const [f, label] of [["PLCPSF", "PLC"], ["IFMSPSF", "IFMS"], ["PowerBackupPSF", "Power backup"], ["SinkingFundClubPSF", "Sinking fund / club"], ["OtherChargesPSF", "Other charges"]])
     if (n(f)) rate(`Add: ${label}`, n(f));
   if (n("TotalChargesPSF")) rate("Total charges", n("TotalChargesPSF"), { strong: true });
-  if (n("TotalCostPSF")) rate("Total cost per sq ft", n("TotalCostPSF"), { strong: true, band: BAND });
-  line("Total cost amount", n("TotalCostAmt"), { big: true, band: MINT, color: GREEN, note: one && n("Area") && n("TotalCostPSF") ? `${rupees(n("TotalCostPSF"))} × ${n("Area").toLocaleString("en-IN")} sq ft` : undefined });
+  // the working already shows the rate; without it (clubbed bookings) the per sq ft figure stands instead
+  const working = one && n("Area") && n("TotalCostPSF") ? `${rupees(n("TotalCostPSF"))} × ${n("Area").toLocaleString("en-IN")} sq ft` : undefined;
+  line("Total cost amount", n("TotalCostAmt"), { big: true, band: MINT, color: GREEN, note: working }, undefined, working ? "" : undefined);
   line("Broker amount", n("BrokerAmt"), { note: one ? txt("BrokerName") || undefined : undefined });
   line("Client discount", n("CreditNoteAmt"));
 

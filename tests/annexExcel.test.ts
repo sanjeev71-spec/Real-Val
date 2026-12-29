@@ -85,9 +85,9 @@ describe("Annex Excel", () => {
     const beside: Record<string, string> = {};
     ws.eachRow((r) => { const v = r.getCell(1).value; if (v && typeof v === "object" && "richText" in v) beside[v.richText[0].text] = v.richText[1].text.trim(); });
     expect(beside["Basic price (BSP)"]).toBe("(₹1,00,000)");
-    expect(beside["Total cost amount"]).toBe("(₹1,000 / sq ft)");
+    expect(beside["Total cost amount"]).toBe("(₹1,000 × 100 sq ft)");
     const cost = [...Array(ws.rowCount)].map((_, i) => ws.getCell(i + 1, 1).value).find((v) => label(v) === "Total cost amount") as ExcelJS.CellRichTextValue;
-    expect(cost.richText.map((p) => p.text.trim())).toEqual(["Total cost amount", "(₹1,000 / sq ft)", "(₹1,000 × 100 sq ft)"]);
+    expect(cost.richText.map((p) => p.text.trim())).toEqual(["Total cost amount", "(₹1,000 × 100 sq ft)"]);
   });
 
   it("no slab rows: each slab is in brackets beside its revenue", async () => {
