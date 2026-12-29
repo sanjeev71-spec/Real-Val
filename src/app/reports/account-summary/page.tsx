@@ -32,7 +32,7 @@ export default async function AccountSummaryPage({ searchParams }: { searchParam
     <div className="annexure space-y-4">
       <div className="no-print flex flex-wrap items-start gap-3">
         <div>
-          <h1 className="h1">Account summary</h1>
+          <h1 className="h1">Mode Wise Summary</h1>
           <p className="text-sm text-[var(--muted)]">
             One column for each Exp Mode. Leave the dates blank for everything to date. With a From date, all entries before it make the opening balance.
             Under each account head, receipts are plain and payments are in brackets. Amounts are Gross.

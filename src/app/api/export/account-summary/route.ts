@@ -18,6 +18,6 @@ export async function GET(req: Request) {
   const entries = await db.select({ payDate: e.payDate, valueDate: e.valueDate, mode: e.mode, head: e.head, rp: e.rp, gross: e.gross }).from(e);
   const r = accountSummary(entries, { from: sp.get("from") ?? "", to: sp.get("to") ?? "", basis: sp.get("basis") ?? "", modes: sp.getAll("mode") });
   return new Response(new Uint8Array(await accountSummaryWorkbook(r)), {
-    headers: { "Content-Type": XLSX_TYPE, "Content-Disposition": `attachment; filename="Account summary ${stampDate()}.xlsx"` },
+    headers: { "Content-Type": XLSX_TYPE, "Content-Disposition": `attachment; filename="Mode Wise Summary ${stampDate()}.xlsx"` },
   });
 }

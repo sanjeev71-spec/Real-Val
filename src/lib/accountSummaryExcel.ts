@@ -6,11 +6,11 @@ const NUM = "#,##0;(#,##0);-";
 
 export async function accountSummaryWorkbook(r: AccountSummary): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Account summary", {
+  const ws = wb.addWorksheet("Mode Wise Summary", {
     views: [{ state: "frozen", xSplit: 1, ySplit: 3 }],
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
   });
-  ws.addRow([`${COMPANY.key === "trpl" ? "TRPL" : "RealV"} - Account summary`]).font = { bold: true, size: 13 };
+  ws.addRow([`${COMPANY.key === "trpl" ? "TRPL" : "RealV"} - Mode Wise Summary`]).font = { bold: true, size: 13 };
   ws.addRow([`${periodText(r)} (by ${r.basis === "pay" ? "PayDate" : "ValueDate"}). Receipts plain, payments in brackets; Gross.`]).font = { italic: true, size: 9 };
   const edge: Partial<ExcelJS.Borders> = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } };
   const add = (label: string, values: (string | number)[], o: { bold?: boolean; fill?: string } = {}) => {
