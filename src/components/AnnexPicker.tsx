@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PopupArea } from "@/components/PopupArea";
 
 export interface AnnexPickRow { id: string; date: string; status: string; director: string; builder: string; project: string; client: string; unit: string }
 
@@ -61,6 +62,8 @@ export function AnnexPicker({ rows }: { rows: AnnexPickRow[] }) {
         )}
       </form>
 
+      {/* a BkgID opens in a pop-up window; ticks stay, and a download made after saving there has the new figures */}
+      <PopupArea>
       <div className="tablewrap">
         <table className="table">
           <thead>
@@ -89,6 +92,7 @@ export function AnnexPicker({ rows }: { rows: AnnexPickRow[] }) {
           </tbody>
         </table>
       </div>
+      </PopupArea>
     </div>
   );
 }

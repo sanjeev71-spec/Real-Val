@@ -34,6 +34,7 @@ export default async function AnnexExcelPage({ searchParams }: { searchParams: P
         <p className="text-sm text-[var(--muted)]">
           Search, tick the bookings, then download. Mark two or more as Club to add them into one column. {shown.length.toLocaleString("en-IN")} of {all.length.toLocaleString("en-IN")} bookings shown.
           Ticks stay when you search again, so bookings from different searches can go into one file.
+          Click a BkgID to open and correct it in a pop-up window; save, close that window, then download.
         </p>
       </div>
 
