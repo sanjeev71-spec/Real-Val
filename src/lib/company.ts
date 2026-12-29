@@ -46,13 +46,16 @@ export interface Company {
   annexRecdBy: { typed: string; rest: string };
   /** Annexure: Exp modes in which a Comm Paid line counts as paid whichever side (R/P) it is booked on. */
   annexCommModes: string[];
+  /** Account summary: Exp Modes (columns) and account heads (rows) always shown, in this order. Others in the data follow. */
+  accountModes: string[];
+  accountHeads: string[];
 }
 
 const COMPANIES: Record<Company["key"], Company> = {
   realv: {
     key: "realv", name: "Realty Vault", legalName: "Realty Vault Pvt. Ltd.", form: "SCD", formLong: "Sale Confirmation Dossier",
     idPrefix: "RV", idDigits: 4, topCode: "200001", empCompany: "RV", idExample: "RV0001", gstRate: 0.12, gstManual: false, manualMasters: false, manualSlabs: true, freeUnits: false, seatCostPerMonth: 0, dashShowShare: false, ffFromRevenue: true, brokerHead: "Outside Broker",
-    annexRecdBy: { typed: "Recd by partner", rest: "Recd by RealV" }, annexCommModes: ["spd"],
+    annexRecdBy: { typed: "Recd by partner", rest: "Recd by RealV" }, annexCommModes: ["spd"], accountModes: [], accountHeads: [],
     companyDash: { director: "200001", top: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002", "Simran Rastogi~100051"] },
     defaultPartners: ["Pratham Goyal~100031", "Pawan Bedi~200001", "Tarun Kumar~100030", "Aditya Goel~200002"],
   },
@@ -60,6 +63,10 @@ const COMPANIES: Record<Company["key"], Company> = {
     key: "trpl", name: "Truevisory Realty", legalName: "Truevisory Realty Pvt. Ltd.", form: "SIF", formLong: "Sales Information Form",
     idPrefix: "TRPL", idDigits: 4, topCode: "TV0022", empCompany: "Truevisory Realty Pvt Ltd", idExample: "TRPL5200", gstRate: 0, gstManual: true, manualMasters: true, manualSlabs: true, freeUnits: true, seatCostPerMonth: 5000, dashShowShare: true, ffFromRevenue: false, brokerHead: "Outside Broker", companyDash: null,
     annexRecdBy: { typed: "Recd by Aman Jain", rest: "Recd by Sachin" }, annexCommModes: ["aman jain"],
+    accountModes: ["SPD", "GGN-SPD", "Indus-TRPL", "YES-TRPL", "CIH-TRPL", "Aman Jain", "Builder Chq", "TV-Indus", "TV-CIH", "IC-SPD", "Bank-TV", "NOC"],
+    accountHeads: ["Recd From Client", "Form Revised", "Brokerage Recd", "Additional Brokerage", "Misc Income", "IC", "Loan", "Contra", "Builder Deposit", "Comm Paid",
+      "Outside Broker", "Client Discount", "Salary Paid", "F&F", "Incentive", "Office Exp", "Drawings", "Refund", "Advtg", "Car", "Rent", "Capital", "GST Payable", "TDS Paid",
+      "Loan Taken", "Loan Given", "Electricity", "Travel", "RERA Exp", "Security Deposit", "Property", "Cost Adjusted", "Seat Cost", "?", "? Sachin"],
     defaultPartners: ["Aman Jain~TV0022"],
   },
 };
